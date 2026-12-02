@@ -10,6 +10,8 @@ Requires [Node.js](https://nodejs.org) 22.12 or newer.
 
 **Easiest:** double-click **`Launch Arentoria.cmd`** (Windows) or **`Launch Arentoria.command`** (Mac). It installs dependencies on the first run, starts the app on a free port and opens your browser. Close the window (or press Ctrl+C) to stop.
 
+If another local app (such as the Arentoria map) already uses port 3000, the launcher moves to the next free port and opens that one. Use the address it prints after **Ready:**. It opens the browser only once Arentoria Living World itself answers; if anything else answers, it says so and stops.
+
 From a terminal:
 
 ```bash
