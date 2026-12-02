@@ -65,7 +65,8 @@ export interface TablePlayer {
   /** Every payday row so far, oldest first. */
   history: HistoryRow[];
   /** While the week runs: this week's Street Roll (did a gang take coins?). */
-  gang: { took: boolean; takeGp: number; range: number; protection: number } | null;
+  /** fight: a gang getting through this week would be the second Strike in the district. */
+  gang: { took: boolean; takeGp: number; range: number; protection: number; fight: boolean } | null;
   invest: { order: InvestOrder; costGp: number; bankAfterGp: number; items: { text: string; gp: number }[]; errors: string[] } | null;
   prompts: (Prompt & { answer: Answer | null })[];
   waiting: number;
@@ -135,7 +136,7 @@ export function buildTableView(world: WorldDefinition, board: BoardConfig, g: Bo
       showdown: p.board.showdown ? { crew: p.board.showdown.crew, districtName: name(p.board.showdown.district) } : null,
       timeline: p.board.timeline,
       history: historyOf(g, p.id),
-      gang: running ? { took: !!p.draft.gang, takeGp, range: gangRange(board, order.district), protection: order.tracks.protection } : null,
+      gang: running ? { took: !!p.draft.gang, takeGp, range: gangRange(board, order.district), protection: order.tracks.protection, fight: (p.board.strikes[order.district] ?? 0) + 1 >= board.strikesForShowdown } : null,
       invest: check ? { order: check.order, costGp: check.costGp, bankAfterGp: check.bankAfterGp, items: check.items.map((i) => ({ ...i, text: i.text.replace(/Move to ([a-z-]+)/, (_, id: string) => `Move to ${name(id)}`).replace(/Pitch rent in ([a-z-]+)/, (_, id: string) => `Pitch rent in ${name(id)}`) })), errors: check.errors } : null,
       prompts: week ? week.prompts.map((pr) => ({ ...pr, answer: p.draft.answers[pr.decisionId] ?? null })) : [],
       waiting: week ? week.open.length : 0,

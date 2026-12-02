@@ -16,17 +16,18 @@ profit: split it three ways. A loss pays nothing.
 
 ## A week
 
-1. **Fight first.** Anyone with two Strikes in their district fights the gang now (see Strikes).
-2. **Invest.** Each player circles four things on their card, then pays for all of it in coins:
+1. **Invest.** Each player circles four things on their card, then pays for all of it in coins:
    - **Pies and Quality:** the bake grid price.
    - **Advertising:** 10 gp a level, this week only (20 gp in the Crown Ward and High March).
    - **Protection:** 10 gp a level, this week only (20 gp in the Crown Ward and High March).
    - **Rent:** High March 40 gp, Crown Ward 10 gp, every week.
    - **Moving:** 20 gp plus the new district's entry fee. **Second cart:** 60 gp, once.
-3. **Street Roll.** Everyone rolls a d20 (below). The DM taps any gang that got through.
-4. **Run the week.** The DM reads any offers and trouble cards. For trouble, pay the coins or
+   - **Last week's fight:** the DM records who won. The winner takes the loot; the loser moves.
+2. **Street Roll.** Everyone rolls a d20 (below). The DM taps any gang that got through. A
+   second Strike in one district means a fight, right now.
+3. **Run the week.** The DM reads any offers and trouble cards. For trouble, pay the coins or
    roll a d20 against the DC the app shows.
-5. **Payday.** The DM reads each card aloud. Players collect their takings, or pay their losses,
+4. **Payday.** The DM reads each card aloud. Players collect their takings, or pay their losses,
    and copy the history row onto the back of their card.
 
 ## Street Roll (d20)
@@ -47,10 +48,11 @@ profit: split it three ways. A loss pays nothing.
 ## Strikes and fights
 
 - A Strike stays with the district where it happened.
-- **Two Strikes in one district:** the gang comes for you. Before the next Invest, roll initiative
-  and play it out.
+- **Two Strikes in one district:** the gang comes for you. Roll initiative straight after the Street
+  Roll and play it out. The result lands at the next Invest:
   - **Win:** take **50 gp** of their loot from the bank, and clear the Strikes.
-  - **Lose:** your cart must move this Invest. No move fee, only the new district's entry fee.
+  - **Lose:** your cart must move. No move fee, only the new district's entry fee.
+  - **In week 8** there's no next Invest: a win's loot goes straight into the team's pot.
 
 ## Running short
 
@@ -137,7 +139,8 @@ The details behind those pages:
 
 ## DM notes (not for the table)
 
-- **In the app:** fights are recorded on the Invest screen before anything else. The Street Roll
+- **In the app:** when a gang gets through for a player's second Strike, the Street Roll panel says
+  to roll initiative. Record who won on the next Invest screen, before anything else. The Street Roll
   panel has a "Gang took 30 gp" button for each player. The app history and the team's pot are
   for you; the players only have their paper rows.
 - **What the bots found (provisional):** a good district makes 50–110 gp a player over eight weeks.

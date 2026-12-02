@@ -163,14 +163,15 @@ const playerCard = doc(
     <tr><th class="display">Protection<small>Dice against this week's gang.</small></th>${levels.map((l) => weeklyCell(l, l ? `${l} d6 · ${blockOn}+ blocks` : "no dice")).join("")}</tr>
   </table>
   <div class="foot">
-    <div><h4>Also paid at Invest</h4><ul>
+    <div><h4>Also at Invest</h4><ul>
+      <li>After a fight: won, take ${lootGp} gp of loot; lost, you must move (no move fee)</li>
       <li>Move: ${board.moveFeeGp} gp + the new district's entry fee</li>
       <li>Second cart: ${board.secondCartGp} gp, once</li>
       <li>Rent every week: ${rents.join(", ")}</li>
       <li>Gold districts (${goldNames.join(", ")}): Advertising and Protection cost ${gold} gp a level</li>
     </ul></div>
     <div><h4>A week</h4><div class="order">
-      <span><b>1</b> Fight, if you have 2 Strikes</span><span><b>2</b> Invest: circle and pay</span><span><b>3</b> Street Roll</span><span><b>4</b> Cards</span><span><b>5</b> Payday: copy your row</span>
+      <span><b>1</b> Invest: circle and pay</span><span><b>2</b> Street Roll: a second Strike means fight now</span><span><b>3</b> Cards</span><span><b>4</b> Payday: copy your row</span>
     </div></div>
   </div>
 </section>
@@ -216,8 +217,8 @@ const streetRollCard = `
   <p>Roll one d6 per Protection level, plus one for each Favor you spend. Any <b>${blockText}</b> blocks them.</p>
   <p>Not blocked: hand <b>${takeGp} gp</b> to the bank (or all you have left) and put a <b>Strike</b> on your district.</p></div>
 <div class="box"><h3 class="display">${board.strikesForShowdown} Strikes in one district</h3>
-  <p>The gang comes for you. Before the next Invest, roll initiative.</p>
-  <p><b>Win:</b> take ${lootGp} gp of their loot from the bank, and clear your Strikes. <b>Lose:</b> your cart must move this Invest. No move fee, only the entry fee.</p></div>
+  <p>The gang comes for you: <b>roll initiative now.</b></p>
+  <p><b>Win:</b> at the next Invest, take ${lootGp} gp of their loot from the bank and clear your Strikes. <b>Lose:</b> at the next Invest, your cart must move. No move fee, only the entry fee.</p></div>
 <div class="pair">
   <div class="box"><h3 class="display">Favor</h3><p>+1 Protection die against one gang. Or give it to a teammate.</p></div>
   <div class="box"><h3 class="display">Renown</h3><p>Can't be spent. Adds 10 gp to the team's pot at the end.</p></div>
@@ -232,7 +233,7 @@ const streetRoll = doc(
 .half.l { left: 0; border-right: 1.2px dashed #9c8b78; }
 .half.r { left: 5.5in; }
 h1 { font-size: 30pt; margin: 0; line-height: 1; }
-.lead { margin: .06in 0 .14in; font-size: 10.5pt; color: var(--muted); }
+.lead { margin: .05in 0 .1in; font-size: 10.5pt; color: var(--muted); }
 .roll { width: 100%; font-size: 10.5pt; }
 .roll th, .roll td { border: 1.3px solid var(--line); padding: .06in .09in; vertical-align: middle; }
 .roll th { width: 1.35in; text-align: left; background: var(--paper); font-size: 11pt; }
@@ -240,7 +241,7 @@ h1 { font-size: 30pt; margin: 0; line-height: 1; }
 .roll tr.gang th, .roll tr.gang td { background: var(--t3); }
 .roll tr.gang b { color: var(--d3); }
 .roll tr.good th, .roll tr.good td { background: #fbf3df; }
-.box { border: 1.3px solid var(--line); border-radius: .1in; padding: .07in .12in; margin-top: .12in; font-size: 10pt; line-height: 1.3; }
+.box { border: 1.3px solid var(--line); border-radius: .1in; padding: .06in .12in; margin-top: .09in; font-size: 10pt; line-height: 1.3; }
 .box h3 { margin: 0 0 .02in; font-size: 13pt; color: var(--red); }
 .box p { margin: .03in 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .12in; }
@@ -428,9 +429,8 @@ const map = doc(
     <div class="board">${cells.join("")}</div>
     <aside class="rules">
       <div class="panel"><h3 class="display">A week</h3><ol>
-        <li><b>Fight</b> first if you have ${board.strikesForShowdown} Strikes in your district.</li>
-        <li><b>Invest:</b> circle pies, quality, Advertising and Protection. Pay it all now.</li>
-        <li><b>Street Roll:</b> everyone rolls a d20.</li>
+        <li><b>Invest:</b> circle pies, quality, Advertising and Protection. Pay it all now. Settle last week's fight: take the loot, or move.</li>
+        <li><b>Street Roll:</b> everyone rolls a d20. A second Strike? Fight right now.</li>
         <li><b>Cards:</b> the DM reads offers. For trouble, pay the coins or roll a d20 against the DC.</li>
         <li><b>Payday:</b> collect your takings and copy your row into your log.</li>
       </ol></div>
@@ -446,7 +446,8 @@ const map = doc(
       <div class="panel"><h3 class="display">Gangs and Strikes</h3><ul>
         <li>Roll one d6 per Protection level (+1 per Favor spent). Any <b>${blockText}</b> blocks.</li>
         <li>Not blocked: pay <b>${takeGp} gp</b> and put a <b>Strike</b> by your cart.</li>
-        <li><b>${board.strikesForShowdown} Strikes</b> in one district: roll initiative before the next Invest. <b>Win:</b> ${lootGp} gp loot, Strikes cleared. <b>Lose:</b> move, with no move fee.</li>
+        <li><b>${board.strikesForShowdown} Strikes</b> in one district: roll initiative right away. At the next Invest, <b>win:</b> take ${lootGp} gp loot, Strikes cleared; <b>lose:</b> move, with no move fee.</li>
+        <li>A fight in week ${board.weeks}: the loot goes straight into the pot.</li>
       </ul></div>
       <div class="panel"><h3 class="display">Advertising and Protection</h3><table>
         <tr><th>Level</th><th>Advertising</th><th>Protection</th><th class="c">Cost</th></tr>
@@ -475,7 +476,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Edge hands printing to a background process and returns at once: wait for the file to settle. */
 async function printPdf(name: string, src: string) {
   const pdf = join(OUT, `${name}.pdf`);
-  rmSync(pdf, { force: true });
+  try {
+    rmSync(pdf, { force: true });
+  } catch {
+    return console.log(`  ${name}.pdf is open in another program: close it and run this again`);
+  }
   execFileSync(
     EDGE!,
     ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run", `--user-data-dir=${join(tmpdir(), `arentoria-print-edge-${name}`)}`, `--print-to-pdf=${pdf}`, pathToFileURL(src).href],

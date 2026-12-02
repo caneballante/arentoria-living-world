@@ -65,7 +65,7 @@ export interface PlayerBoard {
   out: boolean;
   /** Lost a fight with a crew: must move at the next Invest. */
   mustMove: boolean;
-  /** Two Strikes in one district: the fight happens at the table before the next week. */
+  /** Two Strikes in one district: fought at the table right after the Street Roll; recorded at the next Invest. */
   showdown: Showdown | null;
   stars: number;
   timeline: TimelineCard[];
@@ -877,16 +877,19 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
         extra.push({ kind: "strike", text: `Natural 20! Next week, one level of Advertising or Protection is free.` });
       }
     }
-    // The Street Roll: a gang that got past Protection leaves a Strike; two mean a fight.
+    // The Street Roll: a gang that got past Protection leaves a Strike. The second one brings a fight,
+    // played at the table straight after the Street Roll; its result is recorded at the next Invest.
     if (p.draft.gang) {
       const n = (next.strikes[order.district] ?? 0) + 1;
       const where = bw.neighborhoods[order.district]?.name ?? order.district;
       next.strikes[order.district] = n;
       const crew = crewName(bw, state.seed, order.district);
-      extra.push({ kind: "strike", text: `Strike: put a Strike token on ${where} (${n} of ${board.strikesForShowdown}).` });
+      extra.push({ kind: "strike", text: `Strikes in ${where}: ${n} of ${board.strikesForShowdown}.` });
       if (n >= board.strikesForShowdown) {
-        next.showdown = { district: order.district, crew };
-        extra.push({ kind: "initiative", text: `${crew} have decided you're done in ${where}. ROLL INITIATIVE! Win and you take ${board.gang.lootGp} gp of their loot; lose and your cart must move.` });
+        if (g.week < g.weeks) {
+          next.showdown = { district: order.district, crew };
+          extra.push({ kind: "initiative", text: `The fight with ${crew}: if you won, take ${board.gang.lootGp} gp of their loot at the next Invest. If you lost, your cart must move then.` });
+        } else extra.push({ kind: "initiative", text: `The fight with ${crew}: if you won, their ${board.gang.lootGp} gp of loot goes straight into the team's pot.` });
       }
     }
     // Timeline: only lasting effects a player can act on, face up in the slot where they end.

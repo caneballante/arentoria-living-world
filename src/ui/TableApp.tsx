@@ -254,7 +254,7 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
       <PlayerHead p={p} />
       {p.showdown ? (
         <div className="tb-initiative">
-          <strong>Roll initiative!</strong> {p.showdown.crew} want {p.name} out of {p.showdown.districtName}. Run the fight, then record how it went. Win: the players take {view.rules.gang.lootGp} gp of loot from the bank. Lose: the cart must move.
+          <strong>Record the fight.</strong> {p.showdown.crew.replace(/^the /, "The ")} came for {p.name} in {p.showdown.districtName} after last week's Street Roll. Who won? Win: the player takes {view.rules.gang.lootGp} gp of loot from the bank now. Lose: the cart must move this week.
           <div className="row" style={{ marginTop: 8 }}>
             <button type="button" className="btn btn-small" disabled={busy} onClick={() => send({ action: "showdown", playerId: p.id, result: "won" })}>
               The players won
@@ -424,7 +424,15 @@ function StreetRoll({ p, view, busy, send }: { p: TablePlayer; view: TableView; 
           </button>
         </div>
       )}
-      {g.took && <span className="hint">The player hands {g.takeGp} gp to the bank now. Payday adds the Strike.</span>}
+      {g.took && <span className="hint">The player hands {g.takeGp} gp to the bank now and puts a Strike on the district.</span>}
+      {g.took && g.fight && (
+        <div className="tb-initiative">
+          <strong>Second Strike: roll initiative now!</strong>{" "}
+          {view.week < view.weeks
+            ? `Play the fight. Record who won at the next Invest: that's when the player takes the ${view.rules.gang.lootGp} gp loot or moves.`
+            : `Play the fight. If the players win, the ${view.rules.gang.lootGp} gp loot goes straight into the team's pot.`}
+        </div>
+      )}
     </div>
   );
 }
@@ -595,7 +603,7 @@ export function TableApp() {
           <p style={{ marginTop: 0 }}>
             {v.team.profitGp > 0 ? (
               <>
-                The team made <strong className="num">{v.team.profitGp} gp</strong> above its starting money: <strong className="num">{v.team.shareGp} gp</strong> each for {v.team.players} players. Add 10 gp of Renown per token before splitting.
+                The team made <strong className="num">{v.team.profitGp} gp</strong> above its starting money: <strong className="num">{v.team.shareGp} gp</strong> each for {v.team.players} players. Add 10 gp per Renown token (and any loot from a week-{v.weeks} fight) before splitting.
               </>
             ) : (
               <>The team made no profit ({signed(v.team.profitGp)} gp), so there's nothing to split. Renown tokens still pay 10 gp each.</>

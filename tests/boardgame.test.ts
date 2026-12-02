@@ -245,7 +245,7 @@ describe("the Street Roll", () => {
     const before = buildTableView(world, board, g).players[2]!.bankGp;
     g = setGang(board, g, cy.id, true, NOW);
     const view = buildTableView(world, board, g).players[2]!;
-    expect(view.gang).toEqual({ took: true, takeGp: board.gang.takeGp, range: 3 * board.districts.shades!.danger, protection: 0 });
+    expect(view.gang).toEqual({ took: true, takeGp: board.gang.takeGp, range: 3 * board.districts.shades!.danger, protection: 0, fight: false });
     expect(view.bankGp).toBe(before - board.gang.takeGp);
     // Changed their mind: the coins come back.
     expect(buildTableView(world, board, setGang(board, g, cy.id, false, NOW)).players[2]!.bankGp).toBe(before);
