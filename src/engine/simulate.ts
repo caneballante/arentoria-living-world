@@ -485,13 +485,14 @@ export function applyIntervention(world: WorldDefinition, input: WorldState, int
 function closeWeek(world: WorldDefinition, state: WorldState, date: CalendarDate): EventRecord[] {
   const acc = state.current;
   const b = state.business;
-  const stats = weekStats(world, acc);
   const avgIngredient = acc.ledger.ingredients / 7;
   for (const line of weeklyFixedCosts(world, state, avgIngredient)) {
     acc.ledger[line.category] += line.amountCp;
     b.cashCp -= line.amountCp;
     acc.tradingCp = (acc.tradingCp ?? 0) - line.amountCp;
   }
+  // After the weekly costs, so this week's advertising spend counts toward visibility.
+  const stats = weekStats(world, acc);
   const wagesLate = b.cashCp < 0;
 
   const derivedBefore = computeDerived(world, state, estimatedWeeklyFixed(world, state));

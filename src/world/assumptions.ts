@@ -71,7 +71,7 @@ export const assumptions: EconomicAssumptions = {
   licensingDecisionAfterDays: 168,
   dynamics: {
     reputation: { adjustRate: 0.2, qualityPerTier: 10, valueWeight: 25, valueCap: 15, serviceWeight: 0.25, stockoutPenalty: 6, minExposurePies: 300 },
-    visibility: { decay: 0.1, saturation: 110, advertisingScale: 100, advertisingWeight: 5, wordOfMouthPer1000: 2.5, showcaseBonus: 6, start: 5 },
+    visibility: { decay: 0.1, saturation: 110, advertisingScale: 1000, advertisingWeight: 5, wordOfMouthPer1000: 2.5, showcaseBonus: 6, start: 5 },
     loyalty: { adjustRate: 0.08 },
     scrutiny: { decay: 0.12, noncompliance: { informal: 5, basic: 2, full: 0.5 }, showcaseUnlicensed: 8, entanglement: 1.5 },
     guild: { adjustRate: 0.15, targets: { none: 45, associate: 62, member: 75 }, nonMemberVisibilityPenalty: 40, complianceBonus: 5 },

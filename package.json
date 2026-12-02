@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "sim": "tsx scripts/run-scenario.ts",
     "compare": "tsx scripts/compare-scenarios.ts",
+    "board:balance": "tsx scripts/board-balance.ts",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
