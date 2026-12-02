@@ -207,6 +207,7 @@ export function SandboxApp({ catalog }: { catalog: Catalog }) {
     return c.daysElapsed === 0 ? `Not started · first day ${catalog.startDate}` : `Day ${c.daysElapsed} · ${c.date} · week ${c.weekNumber}, day ${c.dayOfWeek}`;
   }, [resp, catalog.startDate]);
   const advanceDisabled = busy || blocked || planDirty;
+  const whyDisabled = busy ? "Working…" : planDirty ? "Apply or undo your plan changes first" : blocked ? "Answer the question that stopped the clock first" : undefined;
 
   return (
     <div className="sandbox">
@@ -279,10 +280,10 @@ export function SandboxApp({ catalog }: { catalog: Catalog }) {
               <strong className="num">{clockLabel}</strong>
             </div>
             <div className="row" role="group" aria-label="Advance the clock">
-              <button type="button" className="btn" disabled={advanceDisabled} onClick={() => advance(1)}>+1 day</button>
-              <button type="button" className="btn" disabled={advanceDisabled} onClick={() => advance(7)}>+1 week</button>
-              <button type="button" className="btn" disabled={advanceDisabled} onClick={() => advance(28)}>+4 weeks</button>
-              <button type="button" className="btn btn-primary" disabled={advanceDisabled} onClick={() => advance(56, true)} title="Runs up to 8 weeks, stopping as soon as a decision arises or something major happens">
+              <button type="button" className="btn" disabled={advanceDisabled} title={whyDisabled} onClick={() => advance(1)}>+1 day</button>
+              <button type="button" className="btn" disabled={advanceDisabled} title={whyDisabled} onClick={() => advance(7)}>+1 week</button>
+              <button type="button" className="btn" disabled={advanceDisabled} title={whyDisabled} onClick={() => advance(28)}>+4 weeks</button>
+              <button type="button" className="btn btn-primary" disabled={advanceDisabled} onClick={() => advance(56, true)} title={whyDisabled ?? "Runs up to 8 weeks, stopping as soon as a decision arises or something major happens"}>
                 Until something needs the party
               </button>
             </div>
@@ -302,6 +303,9 @@ export function SandboxApp({ catalog }: { catalog: Catalog }) {
         {planDirty && (
           <div className="warnings" role="status">
             <strong>The plan has changed.</strong> {elapsed > 0 ? "Apply it from today and carry on, or restart the season with it." : "Apply it to start from day 0."}
+            {elapsed > 0 && effectivePlan && plan.neighborhood !== effectivePlan.neighborhood && (
+              <p className="small" style={{ margin: "6px 0 0" }}>Applying it moves the business: nobody in the new district knows it yet, regulars and standing orders stay behind, the old crew and rival are left behind, and about half the reputation travels.</p>
+            )}
             <div className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-primary btn-small" disabled={busy || blocked} onClick={applyPlanChange}>{elapsed > 0 ? `Apply from day ${elapsed + 1}` : "Apply"}</button>
               {elapsed > 0 && <button type="button" className="btn btn-small" disabled={busy} onClick={() => runFresh(Math.max(elapsed, 7))}>Restart to day {Math.max(elapsed, 7)} with this plan</button>}

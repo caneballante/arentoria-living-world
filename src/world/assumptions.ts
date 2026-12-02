@@ -15,6 +15,12 @@ export const assumptions: EconomicAssumptions = {
   provenance: provisional("Initial calibration guesses (v0.1)."),
   // Count is canon; output, upkeep and the "pushed" workload are provisional/proposed.
   constructs: { count: 3, piesPerDayEach: 70, upkeepCpPerWeek: 0, pushedCapacityMultiplier: 1.3 },
+  // Proposed. Raised five-fold with the Nov 2026 repricing so a breakdown or a fire stays as
+  // serious next to the bigger income (a fire costs roughly a third of a good year's profit).
+  repairs: { minorBreakdownCp: [500, 1500], artificerCp: [10000, 25000], kitchenFireCp: [75000, 175000] },
+  // Proposed. Moving district: a few people have heard of us, regulars stay behind, word of
+  // our reputation half travels, and the old crew's and rival's feuds are left behind.
+  move: { visibilityKept: 0.15, regularsKept: 0, reputationKept: 0.5, localThreads: ["extortion", "rival-response"] },
   qualityTiers: [
     { tier: 1, label: "Scrap & gristle", ingredientCostCp: 1.0 },
     { tier: 2, label: "Plain & honest", ingredientCostCp: 1.8 },
@@ -38,6 +44,8 @@ export const assumptions: EconomicAssumptions = {
   reserveHoldingRatePerWeek: 0.08,
   demand: {
     awarenessFloor: 0.2,
+    // Proposed: a second cart in the same district reaches half as many new customers as the first.
+    extraOutletReach: 0.5,
     reputationMin: 0.55,
     reputationMax: 1.45,
     loyaltyBoostMax: 0.35,
@@ -53,7 +61,8 @@ export const assumptions: EconomicAssumptions = {
     showcaseNovelty: 1.12,
     fairPriceQualitySlope: 0.3,
   },
-  wholesale: { piesPerAccountPerDay: 30, priceFraction: 0.8, maxNewAccountsPerWeek: 1, lossPerShortfallWeek: 1, initialAccounts: 1 },
+  // nonCompliantContractFactor: where buyers need full compliance (Crown Ward contracts), a non-compliant supplier reaches this share of the usual accounts.
+  wholesale: { piesPerAccountPerDay: 30, priceFraction: 0.8, maxNewAccountsPerWeek: 1, lossPerShortfallWeek: 1, initialAccounts: 1, nonCompliantContractFactor: 0.25 },
   // Provisional: keep one week of running costs in the business; suppliers extend about a week of ingredients on credit.
   account: { operatingFloorWeeks: 1, supplierCreditWeeks: 1, arrearsIngredientPremium: 1.1, unpaidWageMoraleHit: 8 },
   initialHidden: { reputation: 50, loyalty: 0, visibility: 5, scrutiny: 5, guildRelation: 45, criminalAttention: 5, rivalHostility: 5, constructStrain: 0 },

@@ -95,6 +95,11 @@ export function operatingWeekdays(world: WorldDefinition, plan: BusinessPlan): n
   return order.slice(0, Math.min(n, plan.operatingDays));
 }
 
+/** Does the business trade today? Days outside the week (e.g. Council Day) are public gatherings: open. */
+export function operatesOn(world: WorldDefinition, plan: BusinessPlan, date: CalendarDate): boolean {
+  return date.weekday < 0 ? plan.operatingDays > 0 : operatingWeekdays(world, plan).includes(date.weekday);
+}
+
 export function calendarMultiplier(n: NeighborhoodDef, date: CalendarDate): { value: number; festival: number } {
   let m = 1;
   if (date.isMarketDay) m *= n.marketDayMultiplier;
@@ -102,6 +107,11 @@ export function calendarMultiplier(n: NeighborhoodDef, date: CalendarDate): { va
   let festival = 1;
   for (const f of date.festivals) festival = Math.max(festival, f.demandMultiplier[n.id] ?? f.demandMultiplier["*"] ?? 1);
   return { value: m * festival, festival };
+}
+
+/** District seasons (e.g. the Scholarium's summer recess); 1 where the district has none. */
+export function seasonMultiplier(n: NeighborhoodDef, date: CalendarDate): number {
+  return n.seasons?.multiplier[date.season] ?? 1;
 }
 
 export function qualityTierCost(world: WorldDefinition, quality: number): number {
@@ -157,13 +167,14 @@ export function expectedRetailDemand(
     potential: n.demand.baseDailyCustomers * ch.trafficShare,
     channelFit: n.channelFit[ch.type],
     calendar: cal.value,
+    season: seasonMultiplier(n, date),
     weather: weatherTraffic,
     hotFood: hotFoodFactor(world, state.weather.temperatureC),
     price: priceFactor(world, n, ch, plan.priceCp),
     quality: qualityFactor(n, plan.quality),
     reputation: a.reputationMin + (a.reputationMax - a.reputationMin) * (h.reputation / 100),
-    loyalty: 1 + a.loyaltyBoostMax * (h.loyalty / 100),
-    awareness: a.awarenessFloor + (1 - a.awarenessFloor) * (h.visibility / 100),
+    loyalty: 1 + a.loyaltyBoostMax * (n.regularsWeight ?? 1) * (h.loyalty / 100),
+    awareness: (n.awarenessFloor ?? a.awarenessFloor) + (1 - (n.awarenessFloor ?? a.awarenessFloor)) * (h.visibility / 100),
     competition: 1 - a.competitionImpact * competitionEff,
     novelty: plan.constructPublicity === "showcased" ? a.showcaseNovelty : 1,
     modifiers: modifierProduct(state, "demand", date.absoluteDay, ch.type),
@@ -175,11 +186,11 @@ export function expectedRetailDemand(
 export function wholesaleDemand(world: WorldDefinition, state: WorldState, n: NeighborhoodDef, date: CalendarDate): number {
   const cal = calendarMultiplier(n, date);
   // Inns and taverns buy steadily; festivals lift orders modestly, weather barely matters.
-  return Math.round(state.business.wholesaleAccounts * world.assumptions.wholesale.piesPerAccountPerDay * Math.sqrt(cal.festival));
+  return Math.round(state.business.wholesaleAccounts * world.assumptions.wholesale.piesPerAccountPerDay * Math.sqrt(cal.festival) * seasonMultiplier(n, date));
 }
 
 export function wholesalePrice(world: WorldDefinition, n: NeighborhoodDef, plan: BusinessPlan): number {
-  return Math.min(plan.priceCp, fairPrice(world, n, plan.quality)) * world.assumptions.wholesale.priceFraction;
+  return Math.min(plan.priceCp, fairPrice(world, n, plan.quality)) * (n.wholesale?.priceFraction ?? world.assumptions.wholesale.priceFraction);
 }
 
 export function dailyConstructCapacity(world: WorldDefinition, plan: BusinessPlan): number {
@@ -307,7 +318,7 @@ export function runOperations(world: WorldDefinition, state: WorldState, date: C
 
   if (state.business.status === "closed") return { record: { ...baseRecord, reason: "closed" }, ledger: {} };
   if (state.business.status === "suspended") return { record: { ...baseRecord, reason: "suspended by authorities" }, ledger: {} };
-  if (!operatingWeekdays(world, plan).includes(date.weekday)) return { record: { ...baseRecord, reason: "not an operating day" }, ledger: {} };
+  if (!operatesOn(world, plan, date)) return { record: { ...baseRecord, reason: "not an operating day" }, ledger: {} };
 
   const absent = new Set(state.business.staff.filter((s) => hasActiveCondition(state, `absent:${s.id}`, day)).map((s) => s.id));
   const festivalBoost = date.festivals.length ? plan.festivalProductionMultiplier : 1;
@@ -343,9 +354,12 @@ export function runOperations(world: WorldDefinition, state: WorldState, date: C
       const r = expectedRetailDemand(world, state, plan, n, ch, date);
       const draw = rngFor(state.seed, "demand", day, i).normal(0, noise.noiseSd);
       const mult = clamp(Math.exp(draw), noise.noiseMin, noise.noiseMax);
-      demand = Math.round(r.expected * mult);
+      // A second outlet of the same kind in the same district mostly meets the same customers.
+      const sameKindBefore = plan.channels.slice(0, i).filter((x) => x.type === c.type && x.share > 0).length;
+      const reach = Math.pow(noise.extraOutletReach, sameKindBefore);
+      demand = Math.round(r.expected * mult * reach);
       priceCp = plan.priceCp;
-      factors = { ...r.factors, noise: mult };
+      factors = { ...r.factors, noise: mult, ...(reach < 1 ? { "extra outlet reach": reach } : {}) };
     }
     const sold = Math.max(0, Math.min(allocated, demand, capacityToday));
     const revenueCp = sold * priceCp;
@@ -378,7 +392,9 @@ export function runOperations(world: WorldDefinition, state: WorldState, date: C
   const retailRevenue = channels.filter((c) => c.channel !== "wholesale").reduce((a, c) => a + c.revenueCp, 0);
 
   const wages = state.business.staff.filter((s) => !absent.has(s.id)).reduce((a, s) => a + s.wageCpPerDay, 0);
-  const ingredients = produced * unitIngredientCost(world, state, plan, priceIndex, day) * (overdrawn ? world.assumptions.account.arrearsIngredientPremium : 1);
+  const baseIngredients = produced * unitIngredientCost(world, state, plan, priceIndex, day);
+  const ingredients = baseIngredients * (overdrawn ? world.assumptions.account.arrearsIngredientPremium : 1);
+  const creditSurchargeCp = Math.round(ingredients - baseIngredients);
   const fuel = produced * world.assumptions.fuelCostPerPieCp * fuelPriceIndex(world.market, world.calendar, date.dayOfYear);
   const taxes = plan.compliance === "full" ? retailRevenue * n.marketTaxRate : 0;
 
@@ -387,6 +403,7 @@ export function runOperations(world: WorldDefinition, state: WorldState, date: C
       ...baseRecord,
       operating: true,
       reason: cutOff ? SUPPLIERS_CUT_OFF_REASON : undefined,
+      ...(creditSurchargeCp > 0 ? { creditSurchargeCp } : {}),
       produced,
       sold,
       waste: produced - sold,

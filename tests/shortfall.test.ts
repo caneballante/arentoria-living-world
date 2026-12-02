@@ -76,12 +76,20 @@ describe("why customers were turned away (one day)", () => {
   });
 });
 
+/** First day from START whose sim-week ends on the rest day, so stopping a day early misses no trading. */
+function restAlignedStart(): number {
+  let day = START;
+  while (dateFromDay(world.calendar, day + 6).weekday !== world.calendar.restDay) day++;
+  return day;
+}
+const ALIGNED = restAlignedStart();
+
 /**
  * Run week by week, keeping each week's day records (stopping just before each week closes).
- * Only valid for plans whose rest day is the week's last day, which is asserted.
+ * Starts on a rest-aligned day; that the week's last day is not a trading day is asserted.
  */
 function runKeepingDays(plan: BusinessPlanInput, seed: string, weeks: number) {
-  let state: WorldState = createInitialState(world, plan, { seed, startDay: START });
+  let state: WorldState = createInitialState(world, plan, { seed, startDay: ALIGNED });
   const out: { week: WeekRecord; days: DayRecord[] }[] = [];
   for (let i = 0; i < weeks; i++) {
     const endDay = state.day + 6;
@@ -123,32 +131,48 @@ describe("weekly report: turned-away customers", () => {
       if (raw.soldOut === 0) expect(soldOutLines, `week ${week.index}`).toEqual([]);
       else if (week.stockoutDays >= 2) expect(text).toContain(`Sold out early on ${raw.soldOut} day(s); customers were turned away.`);
       if (raw.ranOutWithPiesLeft > 0 && week.stockoutDays >= 2) {
-        expect(text.some((t) => t.startsWith("The stall ran out early on ") && t.endsWith(" while the cart had pies left over.")), `week ${week.index}`).toBe(true);
+        // Usually "The stall ran out early… while the cart had pies left over"; when both outlets ran out on different days, the line names neither.
+        expect(text.some((t) => /ran out early.* while .*had pies left over\.$/.test(t)), `week ${week.index}`).toBe(true);
       }
       if (week.waste > 0 && raw.soldOut === 0 && week.stockoutDays >= 2) checked++;
     }
     expect(checked, "weeks with unsold pies, turned-away customers and no real sell-out").toBeGreaterThanOrEqual(3);
   });
 
-  it("reported case: Conservative Commons cart, seed pie-3, DM-only payouts, week 14", () => {
+  // Reported as seed pie-3, week 14 ("Sold 869 of 996 pies… 127 went unsold" and "Sold out early on
+  // 6 day(s)"). That week predates main's repriced economy and canon calendar; weeks 4 and 7 of the
+  // same plan and seed now show the same patterns. (If calibration moves them, pick other weeks.)
+  it("reported case: Conservative Commons cart, seed pie-3, DM-only payouts", () => {
     const base = planOf("commons-compliant");
     const plan = { ...base, finance: { ...base.finance, payoutMode: "dm-only" as const } };
-    const { state, weeks } = runKeepingDays(plan, "pie-3", 14);
+    const { state, weeks } = runKeepingDays(plan, "pie-3", 8);
     // Stepping week by week replays the same run as one straight run.
-    const straight = simulateScenario(world, { plan, seed: "pie-3", weeks: 14, startDay: START, pause: "never" }).state.weeks;
+    const straight = simulateScenario(world, { plan, seed: "pie-3", weeks: 8, startDay: ALIGNED, pause: "never" }).state.weeks;
     expect(weeks.map((x) => [x.week.sold, x.week.waste])).toEqual(straight.map((w) => [w.sold, w.waste]));
 
-    const { week, days } = weeks[13]!;
-    const raw = rawCauses(days);
-    // The case still exercises the bug: unsold pies on days an outlet ran out. (If calibration moves this, pick another week.)
-    expect(week.waste).toBeGreaterThan(0);
-    expect(raw.ranOutWithPiesLeft).toBeGreaterThan(0);
-
-    const text = playerText(state, week);
-    expect(text).not.toContain(`Sold out early on ${week.stockoutDays} day(s); customers were turned away.`);
-    expect(text).toContain(`Sold out early on ${raw.soldOut} day(s); customers were turned away.`);
-    expect(text).toContain(`The stall ran out early on ${raw.ranOutWithPiesLeft} day(s) while the cart had pies left over.`);
-    for (const l of buildWeeklyReport(world, state, week).lines) expect(l.basis.length, l.text).toBeGreaterThan(0);
+    // Week 4: unsold pies every turned-away day, so nothing actually sold out.
+    {
+      const { week, days } = weeks[3]!;
+      const raw = rawCauses(days);
+      expect(week.waste).toBeGreaterThan(0);
+      expect([raw.soldOut, raw.ranOutWithPiesLeft >= 2]).toEqual([0, true]);
+      const text = playerText(state, week);
+      expect(text.filter((t) => /sold out/i.test(t))).toEqual([]);
+      expect(text).toContain(`The stall ran out early on ${raw.ranOutWithPiesLeft} day(s) while the cart had pies left over.`);
+    }
+    // Week 7: a mix, like the original report: some days really sold out, others left pies at the cart.
+    {
+      const { week, days } = weeks[6]!;
+      const raw = rawCauses(days);
+      expect(week.waste).toBeGreaterThan(0);
+      expect(raw.soldOut).toBeGreaterThan(0);
+      expect(raw.ranOutWithPiesLeft).toBeGreaterThan(0);
+      const text = playerText(state, week);
+      expect(text).not.toContain(`Sold out early on ${week.stockoutDays} day(s); customers were turned away.`);
+      expect(text).toContain(`Sold out early on ${raw.soldOut} day(s); customers were turned away.`);
+      expect(text).toContain(`The stall ran out early on ${raw.ranOutWithPiesLeft} day(s) while the cart had pies left over.`);
+      for (const l of buildWeeklyReport(world, state, week).lines) expect(l.basis.length, l.text).toBeGreaterThan(0);
+    }
   });
 
   it("weeks saved before causes were recorded fall back to a neutral line", () => {

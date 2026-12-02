@@ -61,7 +61,22 @@ export interface NeighborhoodDef {
   /** Taverns/inns that could plausibly take wholesale pies here. */
   wholesaleAccountPotential: number;
   rivalActorId: string;
+  /** Default crew; when `crewCandidates` is set, each campaign's luck picks one and keeps it. */
   crewActorId: string;
+  crewCandidates?: string[];
+  // --- Optional district character (defaults keep a neighborhood "ordinary") ---
+  /** How much regulars matter here: multiplies the loyalty boost to demand (default 1). */
+  regularsWeight?: number;
+  /** Share of demand a stranger gets before anyone has heard of them (default: assumptions.demand.awarenessFloor). */
+  awarenessFloor?: number;
+  /** Seasonal demand multipliers (e.g. a summer recess), with the reason shown to the DM. */
+  seasons?: { multiplier: Partial<Record<Season, number>>; reason: string };
+  /** How likely wealthy patrons are to talk about good pies (default 1). */
+  patronage?: number;
+  /** Who places large one-off orders here, how often (rate ×), how big (size ×) and how well they pay (price ×). */
+  largeOrders?: { rate: number; sizeMultiplier: number; priceMultiplier: number; customers: string[] };
+  /** Who takes standing (wholesale) orders here and on what terms. */
+  wholesale?: { buyers: string; priceFraction?: number; needsFullCompliance?: boolean };
 }
 
 export interface ChannelDef {
@@ -100,7 +115,7 @@ export interface StaffCandidate {
 export interface ActorDef {
   id: string;
   name: string;
-  kind: "major-faction" | "trade-group" | "rival-business" | "criminal-crew" | "official-body" | "npc";
+  kind: "major-faction" | "trade-group" | "rival-business" | "criminal-crew" | "official-body" | "church" | "npc";
   provenance: Provenance;
   description: string;
   neighborhoods?: string[];
@@ -150,6 +165,15 @@ export interface MarketConfig {
 export interface EconomicAssumptions {
   provenance: Provenance;
   constructs: { count: number; piesPerDayEach: number; upkeepCpPerWeek: number; pushedCapacityMultiplier: number };
+  /**
+   * Moving to another district: how much of the old district's standing comes along.
+   * Name recognition and regulars stay behind (kept shares); reputation partly travels
+   * (share of its distance from average kept); crews' and rivals' interest resets, as do
+   * the listed local threads; standing (wholesale) orders end.
+   */
+  move: { visibilityKept: number; regularsKept: number; reputationKept: number; localThreads: string[] };
+  /** Repair cost ranges (cp) when the constructs break down or the kitchen burns. */
+  repairs: { minorBreakdownCp: [number, number]; artificerCp: [number, number]; kitchenFireCp: [number, number] };
   qualityTiers: QualityTier[];
   fuelCostPerPieCp: number;
   packagingCostPerDeliveredPieCp: number;
@@ -174,6 +198,8 @@ export interface EconomicAssumptions {
   reserveHoldingRatePerWeek: number;
   demand: {
     awarenessFloor: number;
+    /** Share of new customers each additional outlet of the same kind reaches (compounding). */
+    extraOutletReach: number;
     reputationMin: number;
     reputationMax: number;
     loyaltyBoostMax: number;
@@ -189,7 +215,15 @@ export interface EconomicAssumptions {
     showcaseNovelty: number;
     fairPriceQualitySlope: number;
   };
-  wholesale: { piesPerAccountPerDay: number; priceFraction: number; maxNewAccountsPerWeek: number; lossPerShortfallWeek: number; initialAccounts: number };
+  wholesale: {
+    piesPerAccountPerDay: number;
+    priceFraction: number;
+    maxNewAccountsPerWeek: number;
+    lossPerShortfallWeek: number;
+    initialAccounts: number;
+    /** Where buyers need full compliance, a non-compliant supplier reaches this share of the usual accounts. */
+    nonCompliantContractFactor: number;
+  };
   /** The business account: operating floor, supplier credit and what happens when it runs dry. */
   account: {
     /** Weeks of running costs the account should hold; "safe to withdraw" is anything above this. */
@@ -239,6 +273,47 @@ export interface WorldDefinition {
   threads: ThreadDef[];
   scheduled: ScheduledEventDef[];
   pacing: PacingConfig;
+  /** Business sizes: the DM's guard rails on how big a plan may be. */
+  stages: Record<string, BusinessStage>;
+  /** Classified ads and notices for published reports (world flavor that points at real options). */
+  notices?: (ctx: NoticeContext) => Notice[];
+}
+
+/** A newsletter-style notice in a published report. It must describe an option that really exists. */
+export interface Notice {
+  kind: "grow" | "district" | "service" | "rival" | "festival" | "hook";
+  headline: string;
+  text: string;
+  price?: string;
+  from?: string;
+  /** What it refers to (e.g. a festival id), so the report doesn't repeat it elsewhere. */
+  ref?: string;
+}
+
+export interface NoticeContext {
+  world: WorldDefinition;
+  state: WorldState;
+  reportNumber: number;
+  rng: Rng;
+}
+
+/**
+ * A business size set by the DM. Plans larger than their size are rejected, so the
+ * business starts small and grows only when the DM unlocks the next size.
+ * Omitted limits mean "no limit".
+ */
+export interface BusinessStage {
+  id: string;
+  label: string;
+  provenance: Provenance;
+  description: string;
+  /** Outlets allowed, by type (e.g. { cart: 1 }). Types not listed are not allowed. */
+  outlets?: Partial<Record<ChannelType, number>>;
+  maxStaff?: number;
+  roles?: StaffRole[];
+  maxWeeklyProduction?: number;
+  allowPushedWorkload: boolean;
+  allowFestivalPush: boolean;
 }
 
 /**
@@ -644,6 +719,8 @@ export interface WeekShortfall {
 export interface DayRecord {
   day: number;
   operating: boolean;
+  /** Extra paid to suppliers for buying on credit while the account is overdrawn. */
+  creditSurchargeCp?: number;
   reason?: string;
   produced: number;
   sold: number;
@@ -693,6 +770,9 @@ export interface WeekRecord {
   index: number;
   startDay: number;
   endDay: number;
+  /** What running out of money cost this week: the suppliers' credit surcharge, and late wages. */
+  creditSurchargeCp?: number;
+  wagesLate?: boolean;
   produced: number;
   sold: number;
   waste: number;

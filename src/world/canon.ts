@@ -10,7 +10,12 @@ const BRIEF = "Campaign brief (Arentoria Living World, initial)";
 
 export const canonFacts: CanonFact[] = [
   { id: "setting-city", statement: "The campaign takes place in Arentoria, capital of Arentor.", provenance: canon(BRIEF), tags: ["setting"] },
-  { id: "setting-time", statement: "It is autumn of the year 940 CY (Council Years). The precise month and day are unresolved.", provenance: canon(BRIEF), tags: ["calendar"] },
+  {
+    id: "setting-time",
+    statement: "The campaign's current date is 12 Rainmoot 940 CY, in spring (CY counts from the Charter of the Five Seats).",
+    provenance: canon("DM ruling, 2026-11-23", "Supersedes the brief's \"autumn of 940 CY\" and the calendar document's open question."),
+    tags: ["calendar"],
+  },
   { id: "house-rent", statement: "The party rents a house at 17 Dawnfire Promenade in Guildstrand for 14 gp per week.", provenance: canon(BRIEF), tags: ["party", "economy"] },
   {
     id: "house-city-index",
@@ -36,6 +41,40 @@ export const canonFacts: CanonFact[] = [
     statement: "Existing factions include the Merchants' Guild, the Cloverpot Compact, Stonehome/Deep Ledger, the Blanders School of Adventuring and the five-seat city Council. They have different objectives and spheres of influence.",
     provenance: canon(BRIEF),
     tags: ["factions"],
+  },
+  {
+    id: "calendar",
+    statement:
+      "The Calendar of Arentor (Council Reckoning): 13 months of 28 days, then Council Day between years, outside the week. Weeks run Firstday, Tradesday, Hearthday, Marketday, Wardday, Festday, Restday. CY is counted from the Charter of the Five Seats. Public observances follow the calendar document.",
+    provenance: canon("Arentoria Calendar (Revised), adopted by the DM 23 Nov 2026", "The current date is a separate DM ruling (setting-time)."),
+    tags: ["calendar"],
+  },
+  {
+    id: "public-churches",
+    statement:
+      "Arentoria has seven public churches. Lathander has the largest congregation; Waukeen the wealthiest and best-connected church. Tyr, Sune and Chauntea are established but smaller; Gond and Oghma are small specialist churches. These rankings describe the city, not the whole kingdom.",
+    provenance: canon("Faiths and Temples of Arentoria (Revised), adopted by the DM 23 Nov 2026"),
+    tags: ["religion"],
+  },
+  {
+    id: "dawnfire-underground",
+    statement: "Dawnfire worship is underground, with no openly celebrated holiday. Dawnfire is not the same as Lathander's church despite overlapping imagery.",
+    provenance: canon("Faiths and Temples of Arentoria (Revised), adopted by the DM 23 Nov 2026"),
+    tags: ["religion"],
+  },
+  {
+    id: "major-factions",
+    statement:
+      "Major established groups: the Merchants' Guild & Guild Wardens, the Cloverpot Compact, the Deep Ledger, Stonehome Heritage House (separate from the Deep Ledger), the City Guard and Watch, the Blanders School of Adventuring, the five-seat City Council and the Harrowell Agricultural Trust.",
+    provenance: canon("Factions of Arentoria (Revised), adopted by the DM 23 Nov 2026"),
+    tags: ["factions"],
+  },
+  {
+    id: "small-operators",
+    statement:
+      "Small-time criminal crews sit below the major factions. Their incidents stay minor (petty theft, market tricks, harassment, petty protection, counterfeit permits) and do not escalate to a major faction without an established link or an explicit DM decision.",
+    provenance: canon("Factions of Arentoria (Revised), adopted by the DM 23 Nov 2026", "The fifteen crew names themselves are proposed for approval."),
+    tags: ["factions", "crime"],
   },
   {
     id: "neighborhoods",

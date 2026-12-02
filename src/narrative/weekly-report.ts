@@ -7,6 +7,8 @@
  *  - Players never see hidden numbers; they get qualitative signals, filtered through
  *    staff observation (loyal staff tell you more) and street talk.
  *  - Deterministic: wording varies by seed/week, never by wall-clock time.
+ *  - Short by default: each week keeps its summary plus the few lines that matter most
+ *    (`brief`); the rest stay available to the DM.
  */
 import { dateFromDay, formatShortDate } from "../engine/calendar";
 import { TURNED_AWAY_DRIVER } from "../engine/dynamics";
@@ -23,6 +25,35 @@ export interface ReportLine {
   text: string;
   /** DM-only explanation of the underlying condition. Stripped from player views. */
   basis: string;
+  /** How much this line matters this week (higher first). */
+  weight?: number;
+  /** In the short version of the report (the summary plus the top few lines). */
+  brief?: boolean;
+}
+
+/** Lines kept in a short report besides the summary. */
+export const BRIEF_LINES = 3;
+
+/** Default importance by section and tone; events use their severity instead. */
+const WEIGHTS: Record<ReportSection, Record<ReportLine["tone"], number>> = {
+  summary: { bad: 75, neutral: 60, good: 10 },
+  events: { bad: 80, neutral: 45, good: 80 },
+  street: { bad: 70, neutral: 45, good: 35 },
+  operations: { bad: 65, neutral: 25, good: 25 },
+  customers: { bad: 55, neutral: 30, good: 40 },
+  staff: { bad: 50, neutral: 20, good: 10 },
+  weather: { bad: 18, neutral: 18, good: 15 },
+};
+
+/** Mark the summary and the most important few lines as the short report. */
+export function markBrief(lines: ReportLine[], keep = BRIEF_LINES): ReportLine[] {
+  const ranked = lines
+    .map((l, i) => ({ i, w: l.weight ?? WEIGHTS[l.section][l.tone] }))
+    .filter((x) => x.i > 0 && x.w >= 20)
+    .sort((a, b) => b.w - a.w || a.i - b.i)
+    .slice(0, keep);
+  const chosen = new Set([0, ...ranked.map((x) => x.i)]);
+  return lines.map((l, i) => ({ ...l, weight: l.weight ?? WEIGHTS[l.section][l.tone], brief: chosen.has(i) }));
 }
 
 export interface WeeklyReport {
@@ -147,7 +178,7 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
   const plan = state.plan;
   const n = world.neighborhoods[plan.neighborhood]!;
   const lines: ReportLine[] = [];
-  const add = (section: ReportSection, tone: ReportLine["tone"], text: string, basis: string) => lines.push({ section, tone, text, basis });
+  const add = (section: ReportSection, tone: ReportLine["tone"], text: string, basis: string, weight?: number) => lines.push({ section, tone, text, basis, ...(weight !== undefined ? { weight } : {}) });
   const rng = (key: string) => rngFor(state.seed, "narrative", w.index, key);
   const h0 = w.hiddenStart;
   const h1 = w.hiddenEnd;
@@ -217,13 +248,24 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
   else if (wet >= 3) add("weather", "bad", `A wet week — ${wet} day(s) of rain or storms. Foot traffic was thin.`, `Weather exposure by channel. Storm days ×${world.climate.footTraffic.storm} traffic.`);
   else if (wet === 0) add("weather", "good", "Dry weather all week; the streets were busy.", "No wet days.");
   if (w.weather.avgTempC < 6) add("weather", "good", "Cold enough that hot pies practically sold themselves.", `Avg ${w.weather.avgTempC}°C boosts hot-food appeal.`);
-  for (const f of w.festivals) add("weather", "good", `${f} brought crowds into the streets.`, "Festival demand multiplier (proposed calendar).");
+  for (const f of w.festivals) add("weather", "good", `${f} brought crowds into the streets.`, "Festival demand multiplier (proposed calendar).", 30);
 
   // --- The business account ---
   if (w.accountStatus === "thin") {
     add("summary", "bad", "Money in the business is getting thin — less than a week's running costs.", `Balance ${formatCp(w.cashEndCp)} vs operating floor ${formatCp(w.accountFloorCp)}.`);
   } else if (w.accountStatus === "healthy" && w.cashEndCp >= w.accountFloorCp * 1.5 && w.index % 4 === 0) {
     add("summary", "good", `The business could spare about ${formatCp(w.cashEndCp - w.accountFloorCp)} for the party without running short.`, `Safe to withdraw = balance ${formatCp(w.cashEndCp)} − floor ${formatCp(w.accountFloorCp)}.`);
+  }
+  // What running out of money cost this week, in plain coin (unless the overdue-bills notice already says so).
+  const billsNotice = state.events.some((e) => e.week === w.index && e.eventId === "bills-overdue");
+  const surcharge = w.creditSurchargeCp ?? 0;
+  if (!billsNotice && (surcharge > 0 || w.wagesLate)) {
+    const premium = Math.round((world.assumptions.account.arrearsIngredientPremium - 1) * 100);
+    const parts = [
+      ...(surcharge > 0 ? [`suppliers charged us ${formatCp(surcharge)} extra for buying on credit (${premium}% while we owe them)`] : []),
+      ...(w.wagesLate ? ["wages went out late, and the staff noticed"] : []),
+    ];
+    add("summary", "bad", `Running short cost us this week: ${parts.join(", and ")}.`, `Overdrawn: ${premium}% credit surcharge on ingredients${w.wagesLate ? `; late wages, morale −${world.assumptions.account.unpaidWageMoraleHit} for everyone` : ""}.`, 79);
   }
   if (w.withdrawnCp > 0) add("summary", "neutral", `The party withdrew ${formatCp(w.withdrawnCp)} from the business this week.`, "DM-recorded withdrawal(s).");
   if (w.depositedCp > 0) add("summary", "neutral", `The party put ${formatCp(w.depositedCp)} into the business this week.`, "DM-recorded deposit(s).");
@@ -269,18 +311,24 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
     add("street", "bad", `${name} have started calling out 'real pies, honest meat' whenever customers drift our way.`, `Rival hostility ${round(h1.rivalHostility, 0)}.`);
   }
 
+  // --- News about the business itself (e.g. a move to another district) ---
+  for (const k of state.knowledge.filter((x) => x.topic === "business" && x.day >= w.startDay && x.day <= w.endDay)) {
+    add("summary", "neutral", k.text, "Revealed by a recorded change (see the audit trail).", 85);
+  }
+
   // --- Events players witnessed ---
   const events = state.events.filter((e) => e.week === w.index && e.visibleToPlayers && e.eventId !== "staff-absence");
   for (const e of events) {
     const tone: ReportLine["tone"] = e.category === "opportunity" ? "good" : e.severity === "minor" ? "neutral" : "bad";
     const byPlayers = e.resolution && (e.resolution.authority === "players" || e.resolution.authority === "standing-order");
     const resolution = e.resolution ? (byPlayers ? ` We decided: ${e.resolution.label}.` : ` Outcome: ${e.resolution.label}.`) : "";
-    add("events", tone, `${e.playerText}${resolution}`, `${e.title}${e.probability !== undefined ? ` (p=${e.probability})` : ""}. ${e.dmText}`);
+    const weight = e.severity === "major" ? 100 : e.severity === "notable" ? 80 : tone === "bad" ? 45 : 20;
+    add("events", tone, `${e.playerText}${resolution}`, `${e.title}${e.probability !== undefined ? ` (p=${e.probability})` : ""}. ${e.dmText}`, weight);
   }
   const absences = state.events.filter((e) => e.week === w.index && e.eventId === "staff-absence");
-  if (absences.length) add("staff", "neutral", absences.length === 1 ? absences[0]!.playerText : `Staff absences on ${absences.length} days.`, absences.map((a) => a.dmText).join(" "));
+  if (absences.length) add("staff", "neutral", absences.length === 1 ? absences[0]!.playerText : `Staff absences on ${absences.length} days.`, absences.map((a) => a.dmText).join(" "), absences.some((a) => a.playerText.includes("nobody could cover")) ? 50 : 20);
 
-  return { week: w.index, title: `Week ${w.index}`, dateRange: weekDateRange(world, w), lines };
+  return { week: w.index, title: `Week ${w.index}`, dateRange: weekDateRange(world, w), lines: markBrief(lines) };
 }
 
 export function buildAllReports(world: WorldDefinition, state: WorldState): WeeklyReport[] {

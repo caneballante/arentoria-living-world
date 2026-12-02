@@ -11,6 +11,7 @@ import { arentorCalendar } from "./calendar";
 import { canonFacts } from "./canon";
 import { arentoriaClimate, arentoriaMarket } from "./climate";
 import { conditionalEvents } from "./events/conditional";
+import { dilemmaEvents, gambleOutcome } from "./events/dilemmas";
 import { festivalPitch, opportunityEvents } from "./events/opportunities";
 import { riskEvents } from "./events/risk";
 import { scheduledEvents } from "./events/scheduled";
@@ -18,6 +19,8 @@ import { threads } from "./events/threads";
 import { channels, neighborhoods } from "./neighborhoods";
 import { pacing } from "./pacing";
 import { staffPool } from "./staff";
+import { notices } from "./notices";
+import { stages } from "./stages";
 
 export const arentoria: WorldDefinition = {
   id: "arentoria",
@@ -32,10 +35,12 @@ export const arentoria: WorldDefinition = {
   actors,
   canon: canonFacts,
   assumptions,
-  events: [...conditionalEvents, ...opportunityEvents, ...riskEvents],
+  events: [...conditionalEvents, ...opportunityEvents, ...riskEvents, ...dilemmaEvents],
   threads,
-  scheduled: [...scheduledEvents, festivalPitch],
+  scheduled: [...scheduledEvents, festivalPitch, gambleOutcome],
   pacing,
+  stages,
+  notices,
 };
 
 const calendarProblems = validateCalendar(arentorCalendar);

@@ -1,6 +1,6 @@
 # Arentoria Living World
 
-A persistent, simulation-driven companion to a tabletop D&D campaign set in Arentoria, capital of Arentor (autumn, 940 CY). It models the city's calendar, weather, economy, factions and developing situations so that player decisions between sessions have economic, political and narrative consequences.
+A persistent, simulation-driven companion to a tabletop D&D campaign set in Arentoria, capital of Arentor (12 Rainmoot 940 CY, spring). It models the city's calendar, weather, economy, factions and developing situations so that player decisions between sessions have economic, political and narrative consequences.
 
 **Status: Phase 1 — working simulation prototype.** The first playable system is the party's meat-pie business, run by three magical chef constructs. Everything runs in a **sandbox**: results are provisional and never change campaign canon.
 
@@ -19,11 +19,41 @@ npm run launch -- --prod     # production build (snappier pages)
 
 A 20-minute playtest checklist is in **[docs/TEST_PLAN.md](docs/TEST_PLAN.md)**.
 
-Then, in the browser:
+### Running the real campaign
 
-1. Pick a starting scenario (or build a plan) in the left panel. It covers all twelve business decisions plus standing orders.
-2. Move the **campaign clock**: **+1 day**, **+1 week** (a typical session), **+4 weeks**, or **Until something needs the party** (downtime: it runs up to 8 weeks and stops when a decision arises or something major happens). **Run a whole season** plays 13–52 weeks at once. The start is the placeholder date 1 Harvest 940 CY.
-3. Read the "Since last time" summary and the reports. **DM view** shows the hidden state and why each value changed; **Players** shows only what the party would learn.
+Open **Campaign** in the top bar. There are two campaigns side by side:
+
+- **The party's campaign** is the real one. Start it once with the *Starting out* plan in the district the players chose. The price fills in with the going rate there, and you're warned where a cart alone won't work. Then, between sessions: move the clock, look over what happened (the DM view shows everything), record what the players decided (answers, new orders, money taken out or put in), and **Publish** a report. Publishing locks that stretch in: later runs continue from it, so it never changes, even if the simulation's numbers are recalibrated later. Each report opens as a printable page, like a small newsletter. It starts with a season guide (all 13 months and Council Day by season, with the current month marked and a line on what it's like), then a letter from the manager, questions with tick boxes, the strongbox, week by week, a few **notices** (classified ads for real options: a second cart, a stall, delivery, another district, people looking for work, services), and how the business is run in a few sentences.
+- **The test campaign** works exactly the same way, and you can restart it whenever you like. It never touches the real one.
+
+The district can change later from **Orders**. That's a real move: nobody in the new district knows the business yet, regulars and standing orders stay behind, the old crew and rival are left behind, and about half the reputation travels by word of mouth. The move is listed in the audit trail and reported to the players that week.
+
+Campaigns are saved on your computer in the project's `campaigns/` folder, which is kept out of git. Set `ARENTORIA_CAMPAIGN_DIR` to keep them somewhere else. A backup is written to `campaigns/backups/` before every publish, undo and restart. Back the folder up like any other important file. The real campaign can be started over only until its first report is published; after that you can **undo the latest report** if the players haven't seen it yet.
+
+### Sending reports to DungeonShare
+
+Players read the reports on DungeonShare, in a **Pie Shop** tab beside Chronicle and Party (Overview, Latest update, Our choices). Only the party's campaign is sent; the test campaign stays on your computer.
+
+1. Once DungeonShare has the Pie Shop update and its Pie Shop key, create a file called `.env.local` in the project folder (it's kept out of git) with:
+
+   ```
+   DUNGEONSHARE_PIESHOP_TOKEN=<the same key as on DungeonShare>
+   DUNGEONSHARE_CAMPAIGN_SLUG=<the campaign's name in its DungeonShare address>
+   ```
+
+   `.env.example` shows the format. Restart the app after changing it.
+2. After publishing, click **Send to DungeonShare** next to the report. It's marked "On DungeonShare"; **Send again** replaces the copy and **Take down** removes it.
+3. Undoing a report that's on DungeonShare takes it down first.
+
+The key stays on your computer: the browser never sees it.
+
+### The sandbox
+
+In the **Sandbox** (for experiments and strategy studies):
+
+1. Pick a starting scenario (or build a plan) in the left panel. It covers all twelve business decisions plus standing orders. The default, **Starting out**, is where the party begins: one district, one cart, one hire and up to 500 pies a week. The DM unlocks bigger sizes as the business grows ("Business size" at the top of the plan). The other scenarios are unrestricted strategy studies.
+2. Move the **campaign clock**: **+1 day**, **+1 week** (a typical session), **+4 weeks**, or **Until something needs the party** (downtime: it runs up to 8 weeks and stops when a decision arises or something major happens). **Run a whole season** plays 13–52 weeks at once. New campaigns start on the campaign date, 12 Rainmoot 940 CY.
+3. Read the "Since last time" summary and the reports. Reports are short: each week's summary plus the three notes that matter most. As DM, switch to **Every note + DM explanations** to see everything and why. **DM view** shows the hidden state and why each value changed; **Players** shows only what the party would learn.
 4. Answer decisions now, or before their deadline. Urgent ones stop the clock; unanswered ones fall back to the standing orders.
 5. Change the plan mid-season and click **Apply from day N** to continue under the new plan. Or restart the season and compare it with the previous run.
 6. Track the money on the **Account** tab. The business money is kept apart from the party's own purses (where it's kept is the party's choice). The DM records withdrawals and deposits; the tab shows the balance, the operating floor, what's safe to withdraw, and a dated statement.
@@ -58,16 +88,17 @@ src/engine/        Pure simulation engine: no React, no I/O, no world content.
 src/world/         Arentoria content: canon facts, proposed worldbuilding, provisional numbers
   canon.ts           canon register (from the campaign brief)
   calendar.ts        PROPOSED 13×28+1 calendar and festivals
-  neighborhoods.ts   Commons, Grand Market, High March + sales channels (numbers provisional)
+  neighborhoods.ts   eight districts (Commons to Crown Ward) + sales channels (numbers provisional)
   assumptions.ts     every economic / behavioral constant (provisional, calibratable)
   actors.ts          canon factions + proposed rivals, trade groups, crews
   staff.ts           proposed hiring pool (hidden traits)
   events/            conditional events, threads (progress clocks), scheduled events
   scenarios.ts       strategy test cases
+src/campaign/      The real and test campaigns: draft, publish, undo (pure functions over a campaign file)
 src/narrative/     Weekly reports derived from simulated conditions (each line has a DM-only basis)
 src/views/         Player and DM projections — the only shapes that leave the server
 src/analysis/      Seeded batch runs, metrics, paired comparisons
-src/persistence/   Repository boundary (in-memory now; Postgres/Supabase in Phase 2)
+src/persistence/   Campaign files on the DM's machine (campaigns/), plus the repository boundary
 src/server/        Public catalog, role resolution
 src/app/, src/ui/  Next.js App Router pages, API routes and client components
 scripts/           CLI runners
@@ -78,7 +109,7 @@ docs/              Architecture, roadmap, assumptions, related projects
 
 ## Canon, proposals and simulation
 
-Every world item carries provenance: **canon** (from the campaign), **proposed** (drafted worldbuilding), **provisional** (a tunable number) or **simulated** (engine output). The calendar, festivals, month names, rivals, crews, the Fellowship, the licensing office and all staff candidates are *proposed*. All numbers are *provisional*. Simulated events are never promoted to canon automatically. The **Canon & assumptions** page in the app lists everything with its label.
+Every world item carries provenance: **canon** (from the campaign), **proposed** (drafted worldbuilding), **provisional** (a tunable number) or **simulated** (engine output). The Calendar of Arentor and its observances, the major factions and the seven public churches are *canon*: the DM adopted them from the campaign documents in Nov 2026. The fifteen small-time crews come from the DM's pool, with names proposed for approval. Rival pie sellers, the Fellowship, the licensing office and all staff candidates are *proposed*. All numbers are *provisional*. Simulated events are never promoted to canon automatically. The **Canon & assumptions** page in the app lists everything with its label.
 
 ## Key documents
 

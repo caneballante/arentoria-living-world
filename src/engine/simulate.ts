@@ -26,6 +26,8 @@
 import { dateFromDay, type CalendarDate } from "./calendar";
 import { computeDerived, updateHidden, updateStaff, updateWholesaleAccounts, weekStats } from "./dynamics";
 import { dailyConstructCapacity, emptyLedger, hasActiveCondition, ledgerCosts, ledgerIncome, runOperations, SUPPLIERS_CUT_OFF_REASON, weeklyFixedCosts } from "./economy";
+import { stageViolations } from "./stage";
+export { stageViolations } from "./stage";
 import { applyChange, applyEffect, hireStaff, nextId } from "./effects";
 import { clamp, clamp01, formatCp, round } from "./math";
 import { parsePlan, type BusinessPlan, type BusinessPlanInput } from "./plan";
@@ -39,6 +41,7 @@ import type {
   EventContext,
   EventOutcome,
   EventRecord,
+  NeighborhoodDef,
   PendingDecision,
   SandboxAssumptions,
   WeekAccumulator,
@@ -110,7 +113,7 @@ export interface PlanCheck {
 }
 
 export function checkPlan(world: WorldDefinition, plan: BusinessPlan): PlanCheck {
-  const errors: string[] = [];
+  const errors: string[] = [...stageViolations(world, plan)];
   const warnings: string[] = [];
   if (!world.neighborhoods[plan.neighborhood]) errors.push(`Unknown neighborhood "${plan.neighborhood}"`);
   if (!world.assumptions.qualityTiers.some((t) => t.tier === plan.quality)) errors.push(`Unknown quality tier ${plan.quality}`);
@@ -209,6 +212,17 @@ function estimatedWeeklyFixed(world: WorldDefinition, state: WorldState): number
   return fixed + wages;
 }
 
+/**
+ * The district's crew for this campaign: chosen once by the campaign's luck from the
+ * district's candidates, so the same name stays in play for the whole campaign.
+ */
+export function withCampaignCrew(n: NeighborhoodDef, seed: string): NeighborhoodDef {
+  const pool = n.crewCandidates?.filter(Boolean) ?? [];
+  if (!pool.length) return n;
+  const pick = pool[Math.floor(uniformFor(seed, "district-crew", n.id) * pool.length)]!;
+  return pick === n.crewActorId ? n : { ...n, crewActorId: pick };
+}
+
 export function makeContext(world: WorldDefinition, state: WorldState, date: CalendarDate, extra: Partial<EventContext> = {}): EventContext {
   let derived: DerivedMetrics | undefined;
   const ctx: EventContext = {
@@ -216,7 +230,7 @@ export function makeContext(world: WorldDefinition, state: WorldState, date: Cal
     state,
     date,
     plan: state.plan,
-    neighborhood: world.neighborhoods[state.plan.neighborhood]!,
+    neighborhood: withCampaignCrew(world.neighborhoods[state.plan.neighborhood]!, state.seed),
     get derived() {
       derived ??= computeDerived(world, state, estimatedWeeklyFixed(world, state));
       return derived;
@@ -555,6 +569,8 @@ function closeWeek(world: WorldDefinition, state: WorldState, date: CalendarDate
     profitCp: profit,
     skimmedCp: acc.days.reduce((a, d) => a + d.skimmedCp, 0),
     ownerDrawCp: draw,
+    creditSurchargeCp: acc.days.reduce((a, d) => a + (d.creditSurchargeCp ?? 0), 0),
+    wagesLate,
     withdrawnCp: acc.withdrawnCp ?? 0,
     depositedCp: acc.depositedCp ?? 0,
     ...(() => {

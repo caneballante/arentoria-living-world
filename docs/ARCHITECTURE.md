@@ -117,6 +117,17 @@ Pacing is per in-game time; the DM chooses how far the clock moves each session.
 
 The web UI uses **stateless replay**: it keeps only `{starting plan, plan revisions by day, seed, resolutions, acknowledged events, target day}`, and the server re-simulates from the start each time (a year takes ~10 ms). Hidden state never lives in the browser.
 
+### Campaigns (real and test)
+
+The DM runs the tool on their own machine; nothing is hosted. `src/campaign/model.ts` holds pure functions over a JSON campaign file, and `src/persistence/campaign-files.ts` stores it in `campaigns/` (gitignored; `ARENTORIA_CAMPAIGN_DIR` overrides). There are two fixed campaigns: `party` (real) and `test` (restartable).
+
+- **Published reports are immutable.** Publishing stores the engine state at the end of the stretch (a snapshot) plus a frozen, player-safe `EditionContent` (`src/views/edition.ts`, built through the player-view allow-list). Later runs continue from the latest snapshot, so a recalibration never rewrites published history.
+- **The draft** is everything since the last report: the DM's recorded answers, acknowledged events, plan changes (from tomorrow), size changes and account entries, as scheduled interventions with unique `refId`s. It is replayed from the last snapshot on every request (cheap and deterministic), so the DM can rewind to the last report and run again without losing inputs.
+- **Publishing** refuses while a question is due today, keeps answers to questions that are still open and changes that haven't happened yet, and keeps snapshots for the latest three reports (enough to undo). **Undo** turns the latest report back into a draft with its inputs restored, so re-publishing reproduces it exactly.
+- The real campaign can be started over only before its first report. Every publish, undo and restart first copies the file to `campaigns/backups/`.
+- All campaign routes (`/api/campaigns…`) are DM-only (`resolveRole`). `/api/campaigns/{id}/reports/{n}` returns a report's player-safe JSON, the shape DungeonShare receives.
+- **DungeonShare.** `src/server/dungeonshare.ts` sends a published report's `EditionContent` to DungeonShare's `/api/pie-shop` (server to server, bearer key from `.env.local`; the browser never sees it). Only the `party` campaign is sent. The edition record keeps `sentAt`; undo refuses a sent report unless it is taken down, and the undo route checks the undo is allowed before taking it down. DungeonShare's schema is an allow-list, and the sender strips the manager's standing orders from older reports as well. Reports also carry `decisions` (the party's answers so far, and the manager's calls when nobody answered; never DM-only decisions) for the "Our choices" page.
+
 ### The business account
 
 The business keeps its own account, separate from the party's purses. Every money movement lands on a dated statement (`business.account.statement`):
@@ -129,6 +140,22 @@ The business keeps its own account, separate from the party's purses. Every mone
 `engine/account.ts` derives the operating floor, what is safe to withdraw, the suppliers' credit limit and the account status (healthy, thin, overdrawn, cut off). Overdrafts have mechanical consequences in `economy.ts` and `simulate.ts`, and narrative ones in `world/events/conditional.ts`.
 
 The API accepts `accountActions` only from the DM (`resolveRole`), and turns them into audited interventions. Scheduled interventions are idempotent: each has a `refId`, applied interventions are remembered in `state.appliedInterventions`, and anything scheduled for "first thing tomorrow" is applied when a run ends, so a withdrawal shows immediately and is never counted twice on replay.
+
+### Calendar and crews
+
+`CalendarConfig.intercalaryOutsideWeek` keeps Council Day outside the week: it has no weekday (`weekday = -1`, not a market or rest day), and the week resumes after it. `operatesOn` treats a day outside the week as a trading day. Festivals carry `kind`, `sponsor`, `area` and `scale` from the calendar document. Calendars are versioned by `id`, each campaign file records the one it began under, and published reports keep their dates.
+
+A neighborhood's `crewCandidates` lists the crews that could operate there. `withCampaignCrew` draws one by the campaign's seed, so a campaign keeps the same crew name, and the event context exposes that crew as `neighborhood.crewActorId` to every event.
+
+### Moving district
+
+A plan change that sets a different `neighborhood` is a move. `applyChange` appends the move's effects (`moveEffects` in `engine/effects.ts`, driven by `assumptions.move`) right after the plan effect, so they are applied through the usual choke point and listed in the same audit record. A `reveal` tells the players, and the weekly report gives it a high weight so it appears in the short report.
+
+### Business size and short reports
+
+A plan carries a **business size** (`plan.stage`), defined in world data (`src/world/stages.ts`) as limits on outlets, staff, roles, weekly production, pushing the constructs and festival-day baking. `engine/stage.ts` lists any violations in plain sentences. `checkPlan` reports them as errors, `createInitialState` and plan revisions refuse them, and the API accepts a change of size only from the DM. Plans saved before sizes existed default to "unrestricted".
+
+Weekly report lines carry an importance weight (events by severity, then threats, problems, customers, staff and weather). `markBrief` flags the summary plus the top three as the short report. The player view sends only those lines; the DM view sends all lines with the flag, and the UI shows the short version unless the DM asks for every note.
 
 ### Pacing
 

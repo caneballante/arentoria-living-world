@@ -6,7 +6,7 @@ Done:
 
 - Proposed calendar (13×28 + Council Day), seasons, weekdays, market and rest days, festivals.
 - Persistent weather with temporal correlation, and seasonal ingredient and fuel prices.
-- Three modelled neighborhoods (Commons, Grand Market, High March) and four sales channels.
+- Eight modelled neighborhoods (Commons, Grand Market, High March, the Shades, Stoneback, the Scholarium, the Outer Ward, the Crown Ward), each with its own character, and four sales channels. Districts can weight regulars, ignore strangers, have seasons, place bulk or catering orders, and set contract terms. Only Guildstrand remains unmodelled.
 - A business plan with all twelve decisions plus standing orders (zod-validated).
 - Daily production and sales, weekly accounting, cash, owner draws and reinvestment.
 - Hidden state as stocks and flows with named drivers; derived resilience and vulnerability.
@@ -18,8 +18,11 @@ Done:
 - Pacing tuned per in-game time: opportunity and dilemma decisions, decision spacing, quiet spells after major events, threats that resolve instead of looping, a pacing table in strategy comparison.
 - Risk and reward: a "pushed" construct workload (more output, strain, breakdowns, fire risk), showcase spectacles, strongbox robberies, consequences scaled to business size, escalating penalties for repeat offences, and a "careful expansion" scenario for like-for-like comparison.
 - A business account kept apart from the party's purses: dated statement, operating floor, safe-to-withdraw, DM-only withdrawals and deposits (server-enforced), real consequences when it runs dry, and an optional automatic payout for sandbox runs.
+- Business sizes as the DM's guard rails: the party starts with one district, one cart, one hire and up to 500 pies a week, and the DM unlocks more. Short weekly reports (summary plus the three notes that matter most), with every note available to the DM.
+- Repriced for fun (Nov 2026): local prices doubled so a starting cart earns about 20 gp a week and established businesses 50–110 gp a week; repair costs raised so risk still bites.
+- The DM's canon calendar (Council Day outside the week; eight citywide and thirteen district or church observances with modest local effects), the major factions, the seven public churches, and the fifteen small-time crews as a pool each campaign draws its district crews from.
 - One-step launcher and a playtest plan (`docs/TEST_PLAN.md`).
-- 91 automated tests.
+- 153 automated tests.
 
 Next small steps (before Phase 2):
 
@@ -29,8 +32,13 @@ Next small steps (before Phase 2):
 
 ## Phase 2: world state and interventions
 
-- Supabase project and the schema in `db/schema.draft.sql`: campaigns, members, snapshots, applied changes, proposals.
-- **Canonical campaign clock**: the DM advances canon week by week. Each advance is a provisional run, then a DM review, then an approved snapshot.
+The tool runs on the DM's machine and publishes to DungeonShare, so it doesn't need to be hosted. Campaign storage is local files instead of Supabase.
+
+- Done: the players choose the starting district (with the going rate and a warning where a cart won't work), and changing district later is a real move with costs.
+- Done: **the real campaign and a test campaign**, saved locally. The DM moves the clock, reviews, records the party's answers, orders and money, and publishes numbered reports. Published stretches are locked (snapshots), drafts can be rewound, and the latest report can be undone. Reports are printable and available as player-safe JSON.
+- Done (Living World side): **Send to DungeonShare** for published reports of the real campaign, with send again, take down, and take-down on undo. The DungeonShare side (a **Pie Shop** tab with Overview, Latest update and Our choices, and a `POST/DELETE /api/pie-shop` endpoint with its own key) is built and needs merging and deploying there.
+- The simulation stays as it is: no new mechanics. Assessments and clues come from asking Claude at the table, outside the sim's accounting.
+- Next: a **manager's voice** for the report letter, with "because you…" lines tying results to the party's choices.
 - **Proposal → adjudication → effects** workflow for freeform actions. The DM gets a suggested interpretation (possible checks, costs, affected variables, candidate effects) and approves an edited effect list.
 - DM overrides: edit any hidden variable, condition or thread through `applyIntervention`.
 - **Factions as actors**: goals, resources, and clocks for the Merchants' Guild, Cloverpot Compact, Stonehome/Deep Ledger, Blanders School and the Council, once the campaign documents describe them. Local threads can escalate into faction clocks only through explicit, explainable links.
