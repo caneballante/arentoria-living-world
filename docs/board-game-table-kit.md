@@ -72,6 +72,18 @@ Advertising only pays if you bake enough for the extra customers. One cart tops 
 
 ## Print list
 
+Ready-to-print PDFs are in [`docs/print/`](print/), made from the live rules. After changing
+`src/world/boardgame.ts`, run `npm run board:print` to rebuild them.
+
+| File | Paper | What it is |
+|---|---|---|
+| `map.pdf` | 22 × 17 in poster | All eight districts (gang range, fees, a spot for carts and Strikes), the week track with festivals, and the key rules |
+| `player-card.pdf` | Letter, landscape, 2 pages | Front: the bake grid and the weekly Advertising and Protection rows. Back: the eight-week cart log. Print double-sided (flip on the short edge), one per player, then laminate |
+| `street-roll.pdf` | Letter, landscape | Two half-letter Street Roll cards. Print twice and cut down the dashed line |
+| `tokens.pdf` | Letter, cardstock | 14 Strikes, 14 Favors, 7 Renown, two cart pieces per player and the week marker |
+
+The details behind those pages:
+
 1. **District cards (8).** Name, Crowd and Wealth pips, the gang range (no Danger pips, no Law),
    entry fee, and rent if any:
 

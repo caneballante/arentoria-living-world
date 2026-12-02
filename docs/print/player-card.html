@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pie Cart: player card</title><style>
+@page { size: 11in 8.5in; margin: 0; }
+* { box-sizing: border-box; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
+:root { --ink: #2a1d14; --muted: #6d5d4e; --line: #3a2a1e; --soft: #cdbda4; --paper: #f6eee0; --red: #9a2f1c; --gold: #a8741a;
+  --d1: #4a7a33; --d2: #b8710b; --d3: #a3261b; --t1: #f1f6ea; --t2: #fcf3e2; --t3: #fae9e5; }
+.page { width: 11in; height: 8.5in; position: relative; overflow: hidden; break-after: page; }
+.page:last-child { break-after: auto; }
+.display { font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; }
+.kicker { font-size: 9pt; letter-spacing: .18em; text-transform: uppercase; color: var(--red); font-weight: 600; }
+table { border-collapse: collapse; }
+
+.card { padding: .42in .45in; }
+.head { display: flex; gap: .28in; align-items: flex-end; border-bottom: 2.5px solid var(--line); padding-bottom: .1in; }
+.brand .big { font-size: 30pt; line-height: .95; font-weight: 700; }
+.field { display: flex; align-items: flex-end; gap: .08in; font-size: 9.5pt; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+.field i { display: block; flex: 1; min-width: 1.1in; border-bottom: 1.5px solid var(--line); height: .34in; }
+.field.grow { flex: 1; }
+.opt { border: 1.5px solid var(--line); border-radius: .2in; padding: .03in .16in; color: var(--ink); font-size: 11pt; letter-spacing: 0; text-transform: none; font-weight: 600; }
+.step { font-size: 17pt; margin: .17in 0 .08in; display: flex; align-items: center; gap: .12in; font-weight: 700; }
+.num { display: inline-grid; place-items: center; width: .32in; height: .32in; border-radius: 50%; background: var(--red); color: #fff; font: 700 13pt "Segoe UI", sans-serif; }
+.step em { font: 600 9.5pt "Segoe UI", sans-serif; font-style: normal; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.grids { display: flex; gap: .3in; }
+.bake { flex: 1; table-layout: fixed; }
+.bake caption { text-align: left; font-weight: 700; font-size: 10pt; text-transform: uppercase; letter-spacing: .1em; color: var(--red); padding-bottom: .04in; }
+.bake th, .bake td { border: 1.5px solid var(--line); text-align: center; }
+.bake thead th { background: var(--paper); font-size: 14pt; font-weight: 700; height: .5in; line-height: 1.05; }
+.bake thead th small { display: block; font-size: 7.5pt; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.bake .corner { width: 1.32in; font-size: 9pt; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.bake tbody th { background: var(--paper); text-align: left; padding-left: .1in; font-size: 12pt; font-weight: 700; }
+.bake .q { display: block; font-size: 8pt; color: var(--gold); letter-spacing: .05em; }
+.bake td { font-size: 21pt; font-weight: 600; height: .53in; background: #fff; }
+.weekly { width: 100%; table-layout: fixed; }
+.weekly th, .weekly td { border: 1.5px solid var(--line); }
+.weekly th { width: 2.15in; text-align: left; background: var(--paper); padding: .05in .12in; font-size: 14pt; }
+.weekly th small { display: block; font-size: 8.5pt; font-weight: 400; color: var(--muted); }
+.weekly td { text-align: center; height: .74in; background: #fff; line-height: 1.15; }
+.weekly td b { display: block; font-size: 17pt; }
+.weekly .cost { display: block; font-size: 10pt; font-weight: 700; }
+.weekly .cost em { font-style: normal; color: var(--gold); font-weight: 600; }
+.weekly .fx { display: block; font-size: 9pt; color: var(--muted); }
+.foot { position: absolute; left: .45in; right: .45in; bottom: .38in; display: grid; grid-template-columns: 1fr 1fr; gap: .25in; font-size: 9.5pt; }
+.foot h4 { margin: 0 0 .04in; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .1em; color: var(--red); }
+.foot ul { margin: 0; padding-left: .16in; line-height: 1.35; }
+.order { display: flex; flex-wrap: wrap; gap: .05in; }
+.order span { background: var(--paper); border-radius: .14in; padding: .03in .12in; font-weight: 600; }
+.order span b { color: var(--red); }
+.log { width: 100%; table-layout: fixed; margin-top: .16in; }
+.log th, .log td { border: 1.5px solid var(--line); }
+.log thead th { background: var(--paper); font-size: 10pt; text-transform: uppercase; letter-spacing: .05em; height: .44in; line-height: 1.1; }
+.log thead tr.group th { font-size: 9pt; color: var(--red); height: .3in; letter-spacing: .12em; }
+.log thead th.key { background: #f3dcc9; }
+.log tbody td { height: .69in; background: #fff; }
+.log tbody th { background: var(--paper); font-size: 18pt; line-height: 1; }
+.log tbody th small { display: block; font-size: 6.5pt; font-weight: 400; color: var(--muted); margin-top: .03in; letter-spacing: 0; }
+.hint { font-size: 10pt; color: var(--muted); max-width: 3.4in; }
+.tips { position: absolute; left: .45in; right: .45in; bottom: .34in; display: grid; grid-template-columns: repeat(3, 1fr); gap: .25in; font-size: 9pt; line-height: 1.35; }
+.tips b { color: var(--red); }
+</style></head><body>
+<section class="page card">
+  <header class="head">
+    <div class="brand"><div class="kicker">Arentoria</div><div class="display big">Pie Cart</div></div>
+    <div class="field grow"><span>Cart</span><i></i></div>
+    <div class="field grow"><span>Where</span><i></i></div>
+    <div class="field"><span>Carts</span><b class="opt">One</b><b class="opt">Two</b></div>
+    <div class="field"><span>Pay this week</span><i style="min-width:.9in"></i><span>gp</span></div>
+  </header>
+  <h2 class="step display"><span class="num">1</span>Bake <em>circle one price · pay it now</em></h2>
+  <div class="grids"><table class="bake"><caption>One cart</caption><thead><tr><th class="corner">gp</th><th>300<small>pies</small></th><th>450<small>pies</small></th><th>600<small>pies</small></th><th>750<small>pies</small></th></tr></thead><tbody><tr><th>Plain</th><td>20</td><td>20</td><td>30</td><td>30</td></tr><tr><th>Good<span class="q">★</span></th><td>20</td><td>30</td><td>30</td><td>40</td></tr><tr><th>Fine<span class="q">★★</span></th><td>30</td><td>40</td><td>50</td><td>60</td></tr><tr><th>Exquisite<span class="q">★★★</span></th><td>40</td><td>60</td><td>70</td><td>90</td></tr></tbody></table><table class="bake"><caption>Two carts</caption><thead><tr><th class="corner">gp</th><th>540<small>pies</small></th><th>690<small>pies</small></th><th>840<small>pies</small></th><th>990<small>pies</small></th></tr></thead><tbody><tr><th>Plain</th><td>30</td><td>30</td><td>30</td><td>40</td></tr><tr><th>Good<span class="q">★</span></th><td>30</td><td>40</td><td>40</td><td>50</td></tr><tr><th>Fine<span class="q">★★</span></th><td>50</td><td>60</td><td>60</td><td>70</td></tr><tr><th>Exquisite<span class="q">★★★</span></th><td>70</td><td>90</td><td>100</td><td>120</td></tr></tbody></table></div>
+  <h2 class="step display"><span class="num">2</span>Advertising and Protection <em>circle one each · this week only · pay it now</em></h2>
+  <table class="weekly">
+    <tr><th class="display">Advertising<small>More customers this week.</small></th><td class="none"><b>None</b><span class="cost">0 gp</span><span class="fx">normal crowd</span></td><td><b>+1</b><span class="cost">10 gp <em>· gold 20</em></span><span class="fx">+50% customers</span></td><td><b>+2</b><span class="cost">20 gp <em>· gold 40</em></span><span class="fx">+90% customers</span></td><td><b>+3</b><span class="cost">30 gp <em>· gold 60</em></span><span class="fx">+120% customers</span></td></tr>
+    <tr><th class="display">Protection<small>Dice against this week's gang.</small></th><td class="none"><b>None</b><span class="cost">0 gp</span><span class="fx">no dice</span></td><td><b>+1</b><span class="cost">10 gp <em>· gold 20</em></span><span class="fx">1 d6 · 4+ blocks</span></td><td><b>+2</b><span class="cost">20 gp <em>· gold 40</em></span><span class="fx">2 d6 · 4+ blocks</span></td><td><b>+3</b><span class="cost">30 gp <em>· gold 60</em></span><span class="fx">3 d6 · 4+ blocks</span></td></tr>
+  </table>
+  <div class="foot">
+    <div><h4>Also paid at Invest</h4><ul>
+      <li>Move: 20 gp + the new district's entry fee</li>
+      <li>Second cart: 60 gp, once</li>
+      <li>Rent every week: Crown Ward 10 gp, High March 40 gp</li>
+      <li>Gold districts (Crown Ward, High March): Advertising and Protection cost 20 gp a level</li>
+    </ul></div>
+    <div><h4>A week</h4><div class="order">
+      <span><b>1</b> Fight, if you have 2 Strikes</span><span><b>2</b> Invest: circle and pay</span><span><b>3</b> Street Roll</span><span><b>4</b> Cards</span><span><b>5</b> Payday: copy your row</span>
+    </div></div>
+  </div>
+</section>
+<section class="page card">
+  <header class="head">
+    <div class="brand"><div class="kicker">Arentoria</div><div class="display big">Cart Log</div></div>
+    <div class="hint">At every payday the DM reads out your row. Copy it here, then use it to pick next week's numbers.</div>
+    <div class="field grow"><span>Cart</span><i></i></div>
+  </header>
+  <table class="log">
+    <colgroup><col style="width:.95in"><col><col style="width:.85in"><col style="width:1.15in"><col style="width:.68in"><col style="width:.68in"><col style="width:1in"><col style="width:1in"><col style="width:1.15in"><col style="width:1.15in"></colgroup>
+    <thead>
+      <tr class="group"><th rowspan="2">Week</th><th colspan="5">What you circled</th><th colspan="4">What happened</th></tr>
+      <tr><th>Where</th><th>Pies</th><th>Quality</th><th>Ads</th><th>Prot</th><th>Sold</th><th>Wasted</th><th class="key">Turned away</th><th>Week ± gp</th></tr>
+    </thead>
+    <tbody><tr><th class="display">1<small>12–18 Rainmoot</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">2<small>19–25 Rainmoot</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">3<small>26 Rainmoot – 4 Blossom</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">4<small>5–11 Blossom</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">5<small>12–18 Blossom</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">6<small>19–25 Blossom</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">7<small>26 Blossom – 4 Highsun</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th class="display">8<small>5–11 Highsun</small></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+  </table>
+  <div class="tips">
+    <div><b>Turned away</b> means hungry customers and no pies left. Lots of them? Bake more.</div>
+    <div><b>Wasted</b> means pies nobody bought. Lots of them? Bake fewer, or Advertise to sell them.</div>
+    <div><b>Prot ✗</b> means a gang got through. <b>The pot:</b> everyone's banks − loans − 600 gp + 10 gp per Renown, split three ways.</div>
+  </div>
+</section></body></html>

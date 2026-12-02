@@ -153,7 +153,7 @@ const P = provisional("Board game rules, 1 Dec 2026: first guesses to tune after
 const districts: BoardDistrict[] = [
   { id: "crown-ward", crowd: 1, wealth: 3, danger: 1, law: 3, entryGp: 80, rentGp: 10, gold: true, outlet: "delivery", tagline: "Officials and great houses. Trade by delivery round: rich orders, strict rules." },
   { id: "high-march", crowd: 1, wealth: 3, danger: 1, law: 2, entryGp: 60, rentGp: 40, gold: true, outlet: "delivery", tagline: "Few street buyers: trade by delivery round. They pay well for quality." },
-  { id: "grand-market", crowd: 3, wealth: 2, danger: 2, law: 3, entryGp: 40, rentGp: 0, gold: false, outlet: "cart", tagline: "The biggest crowds in the city. The Guild and the Watch are everywhere." },
+  { id: "grand-market", crowd: 3, wealth: 2, danger: 2, law: 3, entryGp: 40, rentGp: 0, gold: false, outlet: "cart", tagline: "The biggest crowds in the city. The Guild is everywhere." },
   { id: "scholarium", crowd: 2, wealth: 1, danger: 1, law: 2, entryGp: 30, rentGp: 0, gold: false, outlet: "cart", tagline: "Students count every copper but come back daily." },
   { id: "commons", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, rentGp: 0, gold: false, outlet: "cart", tagline: "Crowded and hungry. Tight purses, lots of cheap rivals." },
   { id: "stoneback", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, rentGp: 0, gold: false, outlet: "cart", tagline: "Workshop crews buy at the yard gates. Few rivals." },
