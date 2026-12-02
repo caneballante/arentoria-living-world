@@ -12,15 +12,12 @@
  * The HTML next to each PDF is its source. PDFs are made with Microsoft Edge (headless); without
  * Edge, open the HTML in a browser and print it with no margins and no headers.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import { bakeBillGp, bakePies, gangRange, levelCostGp } from "../src/boardgame/model";
 import { dateFromDay } from "../src/engine/calendar";
 import { arentoria as world, DEFAULT_START_DAY } from "../src/world";
 import { boardGame as board } from "../src/world/boardgame";
+import { writePrintable } from "./print-pdf";
 
 const OUT = resolve("docs/print");
 const districts = Object.values(board.districts);
@@ -469,48 +466,15 @@ const map = doc(
 
 // ---------------------------------------------------------------------------------------------
 
-const EDGE = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((p) => existsSync(p));
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** Edge hands printing to a background process and returns at once: wait for the file to settle. */
-async function printPdf(name: string, src: string) {
-  const pdf = join(OUT, `${name}.pdf`);
-  try {
-    rmSync(pdf, { force: true });
-  } catch {
-    return console.log(`  ${name}.pdf is open in another program: close it and run this again`);
-  }
-  execFileSync(
-    EDGE!,
-    ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", "--no-first-run", `--user-data-dir=${join(tmpdir(), `arentoria-print-edge-${name}`)}`, `--print-to-pdf=${pdf}`, pathToFileURL(src).href],
-    { stdio: "ignore", timeout: 60_000 },
-  );
-  let last = -1;
-  for (let i = 0; i < 120; i++) {
-    await sleep(250);
-    const size = existsSync(pdf) ? statSync(pdf).size : -1;
-    if (size > 0 && size === last) return console.log(`  ${name}.pdf`);
-    last = size;
-  }
-  console.log(`  ${name}.pdf did not appear: open ${name}.html in a browser and print it with no margins`);
-}
-
 async function main() {
-  mkdirSync(OUT, { recursive: true });
-  const files: [string, string][] = [
+  console.log(`Writing the print kit to ${OUT}`);
+  for (const [name, html] of [
     ["player-card", playerCard],
     ["street-roll", streetRoll],
     ["tokens", tokens],
     ["map", map],
-  ];
-  console.log(`Writing the print kit to ${OUT}`);
-  for (const [name, html] of files) {
-    const src = join(OUT, `${name}.html`);
-    writeFileSync(src, html, "utf8");
-    if (EDGE) await printPdf(name, src);
-    else console.log(`  ${name}.html (no Edge found: open it in a browser and print with no margins)`);
-  }
+  ] as const)
+    await writePrintable(OUT, name, html);
 }
 
 void main();
