@@ -7,12 +7,16 @@ import {
   checkInvest,
   createGame,
   dcFor,
+  gangTakeGp,
+  historyOf,
   payday,
   playWeek,
+  setGang,
   setInvest,
   setShowdown,
   standings,
   startWeek,
+  teamPot,
   undoPayday,
   type BoardGameFile,
   type InvestOrder,
@@ -36,20 +40,39 @@ const three = () =>
   });
 const bank = (g: BoardGameFile, i: number) => bankGpOf(restore(g.players[i]!.snapshot).business.cashCp);
 
+/** The week's customers: pies sold plus everyone turned away. */
+const demandOf = (g: BoardGameFile, i: number) => {
+  const w = restore(g.players[i]!.snapshot).weeks.at(-1)!;
+  const t = w.shortfall?.turnedAway;
+  return w.sold + (t ? t.noBake + t.soldOut + t.allocation + t.shortHanded : 0);
+};
+
+interface RoundLog {
+  /** Each bank once fights are settled (loot included), before Invest. */
+  before: number[];
+  /** Coins handed over during the week: at Invest, and to any gang. */
+  paid: number[];
+}
+
 /**
- * Run the current week, answering every card (troubles are paid, offers take the first
- * option), then payday. `paid` gets the coins each player handed over at Invest.
+ * Run the current week: fights are won, players in `gangs` lose a Street Roll, every card
+ * is answered (troubles paid, offers take the first option), then payday.
  */
-function playRound(g: BoardGameFile, orders: Record<number, Partial<InvestOrder>> = {}, paid: number[] = []): BoardGameFile {
+function playRound(g: BoardGameFile, orders: Record<number, Partial<InvestOrder>> = {}, log: RoundLog = { before: [], paid: [] }, gangs: number[] = []): BoardGameFile {
   g.players.forEach((p, i) => {
     if (p.board.out) return;
-    if (p.board.showdown) g = setShowdown(g, p.id, "won", NOW);
+    if (p.board.showdown) g = setShowdown(world, board, g, p.id, "won", NOW);
     const cur = g.players[i]!.board;
     const order = { district: cur.district, tracks: { ...cur.tracks }, carts: cur.carts, ...orders[i] };
     if (!checkInvest(board, g.players[i]!, order).errors.length) g = setInvest(board, g, p.id, order, NOW);
   });
-  g.players.forEach((p, i) => (paid[i] = p.board.out ? 0 : checkInvest(board, p).costGp));
+  g.players.forEach((_, i) => (log.before[i] = bank(g, i)));
+  g.players.forEach((p, i) => (log.paid[i] = p.board.out ? 0 : checkInvest(board, p).costGp));
   g = startWeek(board, g, NOW);
+  for (const i of gangs) {
+    log.paid[i]! += gangTakeGp(board, g.players[i]!);
+    g = setGang(board, g, g.players[i]!.id, true, NOW);
+  }
   for (const p of g.players) {
     for (let i = 0; i < 20; i++) {
       const next = playWeek(world, board, g, g.players.find((x) => x.id === p.id)!).open[0];
@@ -77,7 +100,7 @@ describe("board game setup", () => {
 });
 
 describe("investing", () => {
-  it("charges coins for upgrades, moves and carts, and the week's bake up front", () => {
+  it("charges coins for the week's Advertising and Protection, moves, carts and the bake up front", () => {
     const g = three();
     const p = g.players[0]!; // the Commons: no rent
     const plain = checkInvest(board, p);
@@ -104,7 +127,7 @@ describe("investing", () => {
         }
   });
 
-  it("charges gold districts more per +1, adds the pitch rent, and refuses orders over the bank", () => {
+  it("charges gold districts more per level, adds the pitch rent, and refuses orders over the bank", () => {
     const p = three().players[1]!; // High March: a gold district with pitch rent
     const one = checkInvest(board, p, { district: "high-march", tracks: { ...p.board.tracks, advertising: 1 }, carts: 1 });
     expect(one.spendGp).toBe(board.levelCostGp.gold + board.districts["high-march"]!.rentGp);
@@ -113,22 +136,36 @@ describe("investing", () => {
   });
 
   it("sets DCs from the district and the matching track", () => {
-    const rule = board.trouble.find((t) => t.track === "protection")!;
-    const none = dcFor(board, rule, "shades", { protection: 0, advertising: 0, quality: 0, production: 0 });
-    const guarded = dcFor(board, rule, "shades", { protection: 2, advertising: 0, quality: 0, production: 0 });
-    expect(guarded.dc).toBe(none.dc - 2 * board.dc.perLevel);
+    const rule = board.trouble.find((t) => t.track === "advertising")!;
+    const none = dcFor(board, rule, "grand-market", { protection: 0, advertising: 0, quality: 0, production: 0 });
+    const loud = dcFor(board, rule, "grand-market", { protection: 0, advertising: 2, quality: 0, production: 0 });
+    expect(loud.dc).toBe(none.dc - 2 * board.dc.perLevel);
     expect(none.dc).toBeLessThanOrEqual(board.dc.max);
   });
+
+  it("charges Advertising and Protection again every week they are kept", () => {
+    let g = three();
+    const order = { tracks: { protection: 1, advertising: 1, quality: 0, production: 0 } };
+    const log: RoundLog = { before: [], paid: [] };
+    g = playRound(g, { 0: order }, log);
+    const first = log.paid[0]!;
+    g = playRound(g, { 0: order }, log);
+    expect(log.paid[0]).toBe(first);
+    expect(checkInvest(board, g.players[0]!, { district: "commons", tracks: order.tracks, carts: 1 }).spendGp).toBe(2 * board.levelCostGp.standard);
+    // Dropping them to nothing costs nothing (and refunds nothing).
+    expect(checkInvest(board, g.players[0]!, { district: "commons", tracks: { ...order.tracks, protection: 0, advertising: 0 }, carts: 1 }).spendGp).toBe(0);
+  }, 30_000);
 });
 
 describe("a full game", () => {
-  it("plays 8 weeks; coins paid at Invest plus each card's Collect/Pay match the bank", () => {
+  it("plays 8 weeks; loot, coins paid at Invest and to gangs, and each card's Collect/Pay match the bank", () => {
     let g = three();
     for (let w = 1; w <= board.weeks; w++) {
-      const before = g.players.map((_, i) => bank(g, i));
       const invest: Record<number, Partial<InvestOrder>> = w === 1 ? { 0: { tracks: { protection: 0, advertising: 1, quality: 0, production: 1 } }, 1: { tracks: { protection: 0, advertising: 0, quality: 3, production: 0 } } } : {};
-      const paid: number[] = [];
-      g = playRound(g, invest, paid);
+      const log: RoundLog = { before: [], paid: [] };
+      // Gangs get past the Shades cart in weeks 2 and 3: a fight (won) in week 4.
+      g = playRound(g, invest, log, w === 2 || w === 3 ? [2] : []);
+      const { before, paid } = log;
       const round = g.rounds[g.rounds.length - 1]!;
       expect(round.week).toBe(w);
       for (const card of round.cards) {
@@ -140,9 +177,31 @@ describe("a full game", () => {
         expect(card.money.bakeGp).toBeGreaterThan(0);
         const loan = card.lines.some((l) => l.kind === "loan") ? board.loan.amountGp : 0;
         const delta = money.kind === "collect" ? money.amountGp : -money.amountGp;
-        if (!card.lines.some((l) => l.kind === "out")) expect(before[i]! - spent + delta + loan).toBe(bank(g, i));
+        expect(card.money.paidGp).toBe(spent);
+        if (!card.lines.some((l) => l.kind === "out")) {
+          expect(before[i]! - spent + delta + loan).toBe(bank(g, i));
+          expect(card.row.gp).toBe(bank(g, i) - loan - before[i]!);
+        }
+        expect(card.row.week).toBe(w);
+        expect(card.lines.some((l) => l.kind === "history")).toBe(true);
         expect(card.story.every((s) => s.basis.length > 0)).toBe(true);
       }
+      if (w === 3) expect(g.players[2]!.board.showdown).not.toBeNull();
+      if (w === 4) expect(g.players[2]!.board.strikes.shades).toBe(0);
+    }
+    expect(historyOf(g, g.players[0]!.id).map((r) => r.week)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(historyOf(g, g.players[2]!.id).filter((r) => r.gang).map((r) => r.week)).toEqual([2, 3]);
+    // The co-op pot: everyone's banks less loans, above the money they started with, split evenly.
+    const pot = teamPot(board, g);
+    expect(pot.profitGp).toBe(standings(board, g).reduce((a, s) => a + s.scoreGp, 0) - 3 * board.startingBankGp);
+    expect(pot.shareGp).toBe(Math.floor(Math.max(0, pot.profitGp) / 3));
+    // Crews, thefts and inspections are played at the table: the simulation's own never move.
+    for (const p of g.players) {
+      const st = restore(p.snapshot);
+      expect(st.threads.extortion?.stage ?? 0).toBe(0);
+      expect(st.threads.inspection?.stage ?? 0).toBe(0);
+      // Only effects a player can act on reach the timeline.
+      for (const c of p.board.timeline) expect(board.timeline.some(([k]) => c.sourceId.includes(k))).toBe(true);
     }
     expect(g.week).toBe(board.weeks + 1);
     expect(() => startWeek(board, g, NOW)).toThrow(BoardGameError);
@@ -151,17 +210,17 @@ describe("a full game", () => {
     expect(buildTableView(world, board, g).phase).toBe("finished");
   }, 60_000);
 
-  it("Advertising pushes visibility up every week without a weekly bill", () => {
-    const vis = (g: BoardGameFile) => restore(g.players[0]!.snapshot).business.hidden.visibility;
+  it("Advertising brings more customers for the week it is bought, with no lasting bill", () => {
     let quiet = three();
     let loud = three();
-    loud = playRound(loud, { 0: { tracks: { protection: 0, advertising: 2, quality: 0, production: 0 } } });
-    quiet = playRound(quiet);
-    expect(vis(loud) - vis(quiet)).toBeGreaterThanOrEqual(board.levels.advertisingVisibility[2]! * 0.8);
+    loud = playRound(loud, { 0: { tracks: { protection: 0, advertising: 2, quality: 0, production: 3 } } });
+    quiet = playRound(quiet, { 0: { tracks: { protection: 0, advertising: 0, quality: 0, production: 3 } } });
+    expect(demandOf(loud, 0)).toBeGreaterThan(demandOf(quiet, 0) * 1.4);
     expect(restore(loud.players[0]!.snapshot).plan.advertisingCpPerWeek).toBe(0);
-    loud = playRound(loud);
+    // Next week without it, the crowd is back to about what it was.
+    loud = playRound(loud, { 0: { tracks: { protection: 0, advertising: 0, quality: 0, production: 3 } } });
     quiet = playRound(quiet);
-    expect(vis(loud) - vis(quiet)).toBeGreaterThan(board.levels.advertisingVisibility[2]!);
+    expect(demandOf(loud, 0)).toBeLessThan(demandOf(quiet, 0) * 1.2);
   }, 30_000);
 
   it("undo puts the last payday back", () => {
@@ -171,6 +230,29 @@ describe("a full game", () => {
     expect(back.week).toBe(1);
     expect(back.phase).toBe("resolve");
     expect(back.players.map((p) => p.snapshot)).toEqual(g0.players.map((p) => p.snapshot));
+  }, 30_000);
+});
+
+describe("the Street Roll", () => {
+  it("is recorded only while the week runs", () => {
+    const g = three();
+    expect(() => setGang(board, g, g.players[2]!.id, true, NOW)).toThrow(BoardGameError);
+  });
+
+  it("a gang that gets through takes coins and leaves a Strike in the district", () => {
+    let g = startWeek(board, three(), NOW);
+    const cy = g.players[2]!;
+    const before = buildTableView(world, board, g).players[2]!.bankGp;
+    g = setGang(board, g, cy.id, true, NOW);
+    const view = buildTableView(world, board, g).players[2]!;
+    expect(view.gang).toEqual({ took: true, takeGp: board.gang.takeGp, range: 3 * board.districts.shades!.danger, protection: 0 });
+    expect(view.bankGp).toBe(before - board.gang.takeGp);
+    // Changed their mind: the coins come back.
+    expect(buildTableView(world, board, setGang(board, g, cy.id, false, NOW)).players[2]!.bankGp).toBe(before);
+    g = payday(world, board, g, NOW);
+    expect(g.players[2]!.board.strikes.shades).toBe(1);
+    expect(historyOf(g, cy.id)[0]!.gang).toBe(true);
+    expect(g.rounds[0]!.cards.find((c) => c.playerId === cy.id)!.money.paidGp).toBe(checkInvest(board, three().players[2]!).costGp + board.gang.takeGp);
   }, 30_000);
 });
 
@@ -186,19 +268,24 @@ describe("crew fights", () => {
     expect(checkInvest(board, g.players[2]!).errors.some((e) => e.includes("fight"))).toBe(true);
   });
 
-  it("winning clears the strikes and grants +1 Advertising", () => {
-    const g = setShowdown(withShowdown(), withShowdown().players[2]!.id, "won", NOW);
+  it("winning clears the strikes and pays the gang's loot into the bank", () => {
+    const g0 = withShowdown();
+    const g = setShowdown(world, board, g0, g0.players[2]!.id, "won", NOW);
     const p = g.players[2]!;
     expect(p.board.showdown).toBeNull();
     expect(p.board.strikes.shades).toBe(0);
-    expect(p.board.tracks.advertising).toBe(1);
+    expect(bank(g, 2)).toBe(bank(g0, 2) + board.gang.lootGp);
   });
 
-  it("losing forces a move", () => {
-    const g = setShowdown(withShowdown(), withShowdown().players[2]!.id, "lost", NOW);
+  it("losing forces a move, with no move fee (only the entry fee)", () => {
+    const g0 = withShowdown();
+    const g = setShowdown(world, board, g0, g0.players[2]!.id, "lost", NOW);
     const p = g.players[2]!;
     expect(p.board.mustMove).toBe(true);
+    expect(bank(g, 2)).toBe(bank(g0, 2));
     expect(checkInvest(board, p, { district: "shades", tracks: p.board.tracks, carts: 1 }).errors.some((e) => e.includes("must move"))).toBe(true);
-    expect(checkInvest(board, p, { district: "outer-ward", tracks: p.board.tracks, carts: 1 }).errors).toEqual([]);
+    const away = checkInvest(board, p, { district: "outer-ward", tracks: p.board.tracks, carts: 1 });
+    expect(away.errors).toEqual([]);
+    expect(away.spendGp).toBe(board.districts["outer-ward"]!.entryGp);
   });
 });

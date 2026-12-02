@@ -3,7 +3,7 @@
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { answer, backToInvest, BoardGameError, createGame, payday, setInvest, setShowdown, startWeek, undoPayday, type BoardGameFile } from "@/boardgame/model";
+import { answer, backToInvest, BoardGameError, createGame, payday, setGang, setInvest, setShowdown, startWeek, undoPayday, type BoardGameFile } from "@/boardgame/model";
 import { buildTableView, tableDistricts } from "@/boardgame/view";
 import { deleteBoardGame, loadBoardGame, saveBoardGame } from "@/persistence/board-files";
 import { dmOnly, nowIso, world } from "@/server/campaigns";
@@ -23,6 +23,7 @@ const Action = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("invest"), playerId: z.string().min(1), order: Order }),
   z.object({ action: z.literal("showdown"), playerId: z.string().min(1), result: z.enum(["won", "lost"]) }),
+  z.object({ action: z.literal("gang"), playerId: z.string().min(1), took: z.boolean() }),
   z.object({ action: z.literal("run") }),
   z.object({ action: z.literal("back") }),
   z.object({
@@ -88,7 +89,10 @@ export async function POST(request: Request) {
           next = setInvest(boardGame, g, a.playerId, a.order, now);
           break;
         case "showdown":
-          next = setShowdown(g, a.playerId, a.result, now);
+          next = setShowdown(world, boardGame, g, a.playerId, a.result, now);
+          break;
+        case "gang":
+          next = setGang(boardGame, g, a.playerId, a.took, now);
           break;
         case "run":
           next = startWeek(boardGame, g, now);

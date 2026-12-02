@@ -26,7 +26,17 @@ export async function saveBoardGame(g: BoardGameFile): Promise<void> {
   const target = fileFor();
   const tmp = `${target}.tmp-${process.pid}`;
   await writeFile(tmp, JSON.stringify(g), "utf8");
-  await rename(tmp, target);
+  // Windows can hold a just-written file for a moment (a virus scan, a read in flight):
+  // try the rename a few times before giving up.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await rename(tmp, target);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (attempt >= 5 || !(code === "EPERM" || code === "EACCES" || code === "EBUSY")) throw e;
+      await new Promise((r) => setTimeout(r, 50 * attempt));
+    }
+  }
 }
 
 export async function deleteBoardGame(): Promise<void> {

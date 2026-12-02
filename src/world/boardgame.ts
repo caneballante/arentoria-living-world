@@ -1,8 +1,14 @@
 /**
  * PROVISIONAL rules for the pie cart board game (Jon's design, 1 Dec 2026): three players,
- * eight weeks, a district map, pay-or-roll trouble. Each week players pay up front for the
- * pies they bake (how many, how good: the bake grid) and buy Protection and Advertising
- * upgrades with 10 gp coins; at payday they collect their takings.
+ * eight weeks, a district map. Each week players circle four things on their card and pay
+ * for them up front in 10 gp coins: how many pies, how good (the bake grid), and this
+ * week's Advertising and Protection. At payday they collect their takings. The players
+ * share the game's profit at the end (a co-op game).
+ *
+ * Gangs are played at the table, not simulated: every week each player makes a Street Roll,
+ * and a roll inside their district's gang range brings a gang that Protection dice can
+ * block. The DM records unblocked gangs here (the coins handed over), and the board tracks
+ * Strikes and fights. The simulation's own crews, thefts and inspections are switched off.
  *
  * The board game is a layer over the simulation. Tracks become a business plan, every
  * week is a real simulated week, and the simulation's own decisions become pay-or-roll
@@ -30,7 +36,7 @@ export interface BoardDistrict {
   entryGp: number;
   /** Pitch rent paid every week at Invest (the posh districts only). */
   rentGp: number;
-  /** Gold districts charge more for each +1 on a track. */
+  /** Gold districts charge more for each level of Advertising or Protection. */
   gold: boolean;
   /** How the player's "cart" trades here: a street cart, or delivery rounds where carts barely sell. */
   outlet: "cart" | "delivery";
@@ -45,8 +51,6 @@ export interface TroubleOutcome {
   option: string;
   /** Extra effects of the board result (applied the day after the decision takes effect). */
   extra?: (p: PendingDecision, state: WorldState) => Effect[];
-  /** A failed crew roll puts a Strike in the district. */
-  strike?: boolean;
   /** What the DM reads out. */
   text: string;
 }
@@ -70,6 +74,7 @@ export interface BoardConfig {
   weeks: number;
   startingBankGp: number;
   maxLevel: number;
+  /** Advertising and Protection cost this much per level, every week. */
   levelCostGp: { standard: number; gold: number };
   moveFeeGp: number;
   secondCartGp: number;
@@ -77,6 +82,13 @@ export interface BoardConfig {
   /** Demand multiplier on every cart in a district another player also trades in. */
   crowdedDemandMultiplier: number;
   strikesForShowdown: number;
+  /**
+   * Gangs at the table. A Street Roll (d20) at or under rangePerDanger × the district's
+   * Danger brings a gang; each Protection level rolls a d6 that blocks on blockOn or more.
+   * An unblocked gang takes takeGp (or whatever is left) and leaves a Strike; winning the
+   * fight that two Strikes bring pays lootGp from the bank.
+   */
+  gang: { rangePerDanger: number; blockOn: number; takeGp: number; lootGp: number };
   /** DC = base + perStat × district stat − perLevel × track level, kept within [min, max]. */
   dc: { base: number; perStat: number; perLevel: number; min: number; max: number };
   districts: Record<string, BoardDistrict>;
@@ -91,12 +103,11 @@ export interface BoardConfig {
     /** At this Production level the chefs are pushed past steady work. */
     pushedFrom: number;
     /**
-     * Advertising is paid for by the coins on the track, not a weekly bill: each week the
-     * cart's criers and posters add this much visibility (the simulation's own ad curve is
-     * too gentle to matter in eight weeks). Visibility also draws crews, so it has a cost.
+     * Advertising is bought for the week: criers and posters bring this many times the
+     * customers that week only (the simulation's own ad curve is too gentle to show in a
+     * week). Protection is played at the table (see gang) and changes nothing here.
      */
-    advertisingVisibility: number[];
-    protection: { precautions: boolean; paymentCp: number; guard: boolean }[];
+    advertisingDemand: number[];
   };
   /** A second cart bakes this much more at every Production level. */
   secondCartProduction: number;
@@ -108,23 +119,29 @@ export interface BoardConfig {
    * the bake money didn't need, so the grid only has to be close.
    */
   bake: { ingredientCp: number[]; overheadGp: { oneCart: number; twoCarts: number } };
-  staff: { vendor: string; secondVendor: string; runner: string; secondRunner: string; guard: string };
+  staff: { vendor: string; secondVendor: string; runner: string; secondRunner: string };
   /**
    * What the street already knows when a cart arrives in a district (at the start and
    * after every move), so an eight-week game meets its district's trouble: effects for
    * each pip of the district's stat, plus a few for everyone.
    */
-  arrival: { base: Effect[]; perPip: Record<"danger" | "law" | "crowd", Effect[]> };
+  arrival: { base: Effect[]; perPip: Partial<Record<"danger" | "law" | "crowd", Effect[]>> };
   stages: { one: BusinessStage; two: BusinessStage };
   /** The rest of the plan, the same for every player. */
   basePlan: Omit<BusinessPlanInput, "neighborhood" | "stage" | "quality" | "priceCp" | "weeklyProduction" | "constructWorkload" | "channels" | "staff" | "security" | "advertisingCpPerWeek" | "startingCapitalCp">;
-  /** Events left out of the board game: the tracks already make these choices. */
+  /** Events left out of the board game: the tracks already make these choices, or the table plays them. */
   omittedEvents: string[];
+  /** Threads the table plays instead (frozen for the whole game). */
+  frozenThreads: string[];
   trouble: TroubleRule[];
   /** Simulation decisions read out as a choice ("accept or decline"), by event id. */
   offers: Record<string, CardCategory>;
-  /** Card category for an event or lasting effect, by the first keyword its id contains. */
-  categoryKeywords: [string, CardCategory][];
+  /**
+   * The lasting effects worth a card on the timeline: only ones that should change what a
+   * player circles next week (by the first keyword the effect's id contains). Everything
+   * else stays behind the scenes.
+   */
+  timeline: [string, CardCategory][];
   /** Reputation (0–100) at or above each threshold earns one more star (1 star minimum). */
   starThresholds: number[];
 }
@@ -144,16 +161,6 @@ const districts: BoardDistrict[] = [
   { id: "shades", crowd: 2, wealth: 1, danger: 3, law: 0, entryGp: 10, rentGp: 0, gold: false, outlet: "cart", tagline: "Many people, little money. Regulars stay loyal; crews everywhere." },
 ];
 
-const calmCrew = (days: number): Effect[] => [
-  { kind: "thread", threadId: "extortion", setProgress: 0, setStage: 0, freezeDays: days },
-  { kind: "removeCondition", id: "crew-defiance" },
-  { kind: "adjust", variable: "criminalAttention", delta: -15 },
-];
-
-/** The fine in an option's own effects (for refunds when the inspector is talked round). */
-const fineIn = (p: PendingDecision, optionId: string) =>
-  p.options.find((o) => o.id === optionId)?.effects.reduce((a, e) => (e.kind === "cash" && e.amountCp < 0 ? a - e.amountCp : a), 0) ?? 0;
-
 const QUALITY_TIERS = [2, 3, 4, 5];
 
 export const boardGame: BoardConfig = {
@@ -167,6 +174,7 @@ export const boardGame: BoardConfig = {
   loan: { amountGp: 50, repayGp: 70 },
   crowdedDemandMultiplier: 0.8,
   strikesForShowdown: 2,
+  gang: { rangePerDanger: 3, blockOn: 4, takeGp: 30, lootGp: 50 },
   dc: { base: 10, perStat: 2, perLevel: 2, min: 2, max: 20 },
   districts: Object.fromEntries(districts.map((d) => [d.id, d])),
   levels: {
@@ -174,30 +182,16 @@ export const boardGame: BoardConfig = {
     qualityNames: ["Plain", "Good", "Fine", "Exquisite"],
     production: [300, 450, 600, 750],
     pushedFrom: 3,
-    advertisingVisibility: [0, 4, 7, 10],
-    protection: [
-      { precautions: false, paymentCp: 0, guard: false },
-      { precautions: true, paymentCp: 0, guard: false },
-      { precautions: true, paymentCp: 100, guard: false },
-      { precautions: true, paymentCp: 100, guard: true },
-    ],
+    advertisingDemand: [1, 1.5, 1.9, 2.2],
   },
   secondCartProduction: 240,
   // Measured Dec 2026: rent, wages, fuel, permits and upkeep come to 7–12 gp a week per cart
   // in every district; a second cart adds a seller, its upkeep and more fuel.
   bake: { ingredientCp: QUALITY_TIERS.map((t) => assumptions.qualityTiers.find((q) => q.tier === t)!.ingredientCostCp), overheadGp: { oneCart: 10, twoCarts: 13 } },
-  staff: { vendor: "pell-marrow", secondVendor: "wenna-thistle", runner: "ilsa-varn", secondRunner: "dob-hennick", guard: "tam-greaves" },
+  staff: { vendor: "pell-marrow", secondVendor: "wenna-thistle", runner: "ilsa-varn", secondRunner: "dob-hennick" },
   arrival: {
     base: [{ kind: "reveal", topic: "street", text: "The street has noticed the new pie seller." }],
     perPip: {
-      danger: [
-        { kind: "adjust", variable: "criminalAttention", delta: 12 },
-        { kind: "thread", threadId: "extortion", progressDelta: 3.5 },
-      ],
-      law: [
-        { kind: "adjust", variable: "scrutiny", delta: 8 },
-        { kind: "thread", threadId: "inspection", progressDelta: 3 },
-      ],
       crowd: [
         { kind: "adjust", variable: "rivalHostility", delta: 8 },
         { kind: "thread", threadId: "rival-response", progressDelta: 4 },
@@ -209,10 +203,10 @@ export const boardGame: BoardConfig = {
       id: "board-one-cart",
       label: "Board game: one cart",
       provenance: P,
-      description: "One street cart (or delivery round), its seller and (at Protection +3) a guard.",
+      description: "One street cart (or delivery round) and its seller.",
       outlets: { cart: 1, delivery: 1 },
       maxStaff: 2,
-      roles: ["vendor", "runner", "guard"],
+      roles: ["vendor", "runner"],
       maxWeeklyProduction: 800,
       allowPushedWorkload: true,
       allowFestivalPush: false,
@@ -221,10 +215,10 @@ export const boardGame: BoardConfig = {
       id: "board-two-carts",
       label: "Board game: two carts",
       provenance: P,
-      description: "Two street carts (or delivery rounds) in one district, a seller for each and (at Protection +3) a guard.",
+      description: "Two street carts (or delivery rounds) in one district and a seller for each.",
       outlets: { cart: 2, delivery: 2 },
-      maxStaff: 3,
-      roles: ["vendor", "runner", "guard"],
+      maxStaff: 2,
+      roles: ["vendor", "runner"],
       maxWeeklyProduction: 1000,
       allowPushedWorkload: true,
       allowFestivalPush: false,
@@ -256,45 +250,10 @@ export const boardGame: BoardConfig = {
       fillVacancies: "auto",
     },
   },
-  omittedEvents: ["dilemma-selling-out", "dilemma-waste", "dilemma-busy-corner", "dilemma-cheap-meat", "dilemma-new-recipe", "dilemma-performer"],
+  // Crews, thefts and inspections are played at the table (or not at all).
+  omittedEvents: ["dilemma-selling-out", "dilemma-waste", "dilemma-busy-corner", "dilemma-cheap-meat", "dilemma-new-recipe", "dilemma-performer", "petty-theft", "strongbox-robbery", "protection-fee-review"],
+  frozenThreads: ["extortion", "inspection"],
   trouble: [
-    {
-      eventId: "extortion:stage-2",
-      kind: "crew",
-      category: "Crew",
-      stat: "danger",
-      track: "protection",
-      pay: { option: "pay", text: "You pay. It comes out of every payday from now on." },
-      pass: { option: "refuse", extra: () => calmCrew(28), text: "You face them down, and they leave you alone for now." },
-      fail: { option: "refuse", strike: true, text: "They don't take no for an answer. Strike!" },
-    },
-    {
-      eventId: "extortion:stage-4",
-      kind: "crew",
-      category: "Crew",
-      stat: "danger",
-      track: "protection",
-      pay: { option: "pay", text: "You pay to end it. It comes out of every payday from now on." },
-      pass: { option: "refuse", extra: () => calmCrew(56), text: "You stand firm, and they decide you're not worth it." },
-      fail: { option: "refuse", strike: true, text: "They mean it. Strike!" },
-    },
-    {
-      eventId: "inspection:stage-2",
-      kind: "watch",
-      category: "City Watch",
-      stat: "law",
-      track: "quality",
-      pay: { option: "lenient", text: "You pay a reduced fine and fix what they found." },
-      pass: {
-        option: "lenient",
-        extra: (p) => {
-          const fine = fineIn(p, "lenient");
-          return fine > 0 ? [{ kind: "cash", amountCp: fine, category: "fines", note: "The inspector was talked out of the fine" }] : [];
-        },
-        text: "You talk the inspector round: a warning, and no fine.",
-      },
-      fail: { option: "uphold", text: "The full penalty." },
-    },
     {
       eventId: "guild-pressure:stage-2",
       kind: "guild",
@@ -347,30 +306,15 @@ export const boardGame: BoardConfig = {
     "charity-request": "Opportunity",
     "guild-invitation": "Guild",
   },
-  categoryKeywords: [
-    ["extortion", "Crew"],
-    ["crew", "Crew"],
-    ["protection", "Crew"],
-    ["theft", "Crew"],
-    ["robbery", "Crew"],
-    ["vandal", "Crew"],
-    ["inspection", "City Watch"],
-    ["licens", "City Watch"],
-    ["suspen", "City Watch"],
-    ["flag", "City Watch"],
-    ["guild", "Guild"],
-    ["rival", "Rival"],
-    ["feud", "Rival"],
-    ["supplier", "Supplier"],
-    ["shortage", "Supplier"],
-    ["bills", "Supplier"],
-    ["construct", "Chefs"],
-    ["chef", "Chefs"],
-    ["bad-batch", "Chefs"],
-    ["staff", "Staff"],
-    ["absent", "Staff"],
-    ["skimming", "Staff"],
-    ["vacancy", "Staff"],
+  timeline: [
+    ["festival-pitch", "Opportunity"],
+    ["price-war", "Rival"],
+    ["rival-feud", "Rival"],
+    ["vandalism", "Rival"],
+    ["shortage-cap", "Supplier"],
+    ["guild-obstruction", "Guild"],
+    ["construct-down", "Chefs"],
+    ["kitchen-fire", "Chefs"],
   ],
   starThresholds: [40, 50, 60, 72],
 };

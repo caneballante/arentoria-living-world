@@ -7,10 +7,13 @@
  * can change an answer and the week simply runs again.
  *
  * A week at the table:
- *   1. Invest   — the DM copies each player's tracks, district and carts into the app.
+ *   1. Invest   — the DM copies each player's card (bake, Advertising, Protection, district,
+ *                 carts) into the app; the players pay for it in coins.
  *   2. Run      — every player's business is simulated for the week.
- *   3. Resolve  — the simulation's questions come back as pay-or-roll or choice cards.
- *   4. Payday   — each player gets a card listing exactly what to change on the table.
+ *   3. Resolve  — Street Rolls at the table (the DM records any gang that took coins), and the
+ *                 simulation's questions come back as pay-or-roll or choice cards.
+ *   4. Payday   — each player gets a card listing exactly what to change on the table, and
+ *                 the history row to write down.
  *
  * Board rules (costs, DCs, which decisions become cards) come from a BoardConfig, which
  * lives with the world content and is provisional.
@@ -56,7 +59,7 @@ export interface PlayerBoard {
   carts: 1 | 2;
   /** Strike tokens on the map, by district. */
   strikes: Record<string, number>;
-  /** Free +1s won with a natural 20, spent at the next Invest. */
+  /** Free levels of Advertising or Protection won with a natural 20, used at the next Invest. */
   freeLevels: number;
   loanTaken: boolean;
   out: boolean;
@@ -98,7 +101,25 @@ export interface PlayerRecord {
   snapshot: string;
   /** Answers and board effects for things that fall due after the last payday. */
   carry: { resolutions: Record<string, string>; interventions: ScheduledIntervention[] };
-  draft: { invest: InvestOrder | null; answers: Record<string, Answer>; prompts: Record<string, Prompt>; showdown: "won" | "lost" | null };
+  /** gang: this week's Street Roll brought a gang that wasn't blocked (it took coins). */
+  draft: { invest: InvestOrder | null; answers: Record<string, Answer>; prompts: Record<string, Prompt>; showdown: "won" | "lost" | null; gang?: boolean };
+}
+
+/** One row of a player's history: what they circled, and what came of it. */
+export interface HistoryRow {
+  week: number;
+  district: string;
+  pies: number;
+  quality: string;
+  advertising: number;
+  protection: number;
+  sold: number;
+  wasted: number;
+  turnedAway: number;
+  /** The gang took coins this week. */
+  gang: boolean;
+  /** How the bank changed over the week (everything paid and collected; not the loan). */
+  gp: number;
 }
 
 export type CardLine =
@@ -110,6 +131,7 @@ export type CardLine =
   | { kind: "reputation"; text: string }
   | { kind: "loan"; text: string }
   | { kind: "initiative"; text: string }
+  | { kind: "history"; text: string }
   | { kind: "out"; text: string };
 
 export interface PaydayCard {
@@ -120,11 +142,18 @@ export interface PaydayCard {
   district: string;
   /** What happened, from the simulation's weekly report (basis = why, for the DM). */
   story: { text: string; basis: string }[];
-  /** costsGp: what the week really cost (the bake and everything else); bakeGp: what the player prepaid at Invest. */
-  money: { takingsGp: number; costsGp: number; profitGp: number; bakeGp: number; bake: string; oneOffs: { text: string; amountGp: number }[] };
+  /**
+   * paidGp: coins handed over during the week (at Invest, and to a gang); costsGp: what the
+   * simulated week really cost; bakeGp: the prepaid bake.
+   */
+  money: { takingsGp: number; costsGp: number; profitGp: number; bakeGp: number; bake: string; paidGp: number; oneOffs: { text: string; amountGp: number }[] };
   turnedAway: string | null;
   lines: CardLine[];
   stillActive: string[];
+  /** Next week's festivals in the district: a reason to bake more. */
+  comingUp: string[];
+  /** The history row the player writes down. */
+  row: HistoryRow;
 }
 
 export interface RoundRecord {
@@ -176,8 +205,11 @@ function districtOf(board: BoardConfig, id: string): BoardDistrict {
 
 export const levelCostGp = (board: BoardConfig, district: string) => (districtOf(board, district).gold ? board.levelCostGp.gold : board.levelCostGp.standard);
 
-/** Upgrades bought with coins. Quality and Production are the week's bake instead. */
+/** Bought for the week, per level. Quality and Production are the week's bake instead. */
 export const UPGRADE_TRACKS = ["protection", "advertising"] as const satisfies readonly Track[];
+
+/** The Street Roll that brings a gang to a district: a d20 at or under this (0: never). */
+export const gangRange = (board: BoardConfig, district: string) => board.gang.rangePerDanger * districtOf(board, district).danger;
 
 /** Pies baked a week for a Production level and cart count. */
 export const bakePies = (board: BoardConfig, production: number, carts: 1 | 2) => board.levels.production[production]! + (carts === 2 ? board.secondCartProduction : 0);
@@ -199,9 +231,10 @@ export function starsFor(board: BoardConfig, reputation: number): number {
   return 1 + board.starThresholds.filter((t) => reputation >= t).length;
 }
 
-export function categoryFor(board: BoardConfig, id: string): CardCategory {
+/** The timeline card for a lasting effect, or null when it stays behind the scenes. */
+export function timelineCategory(board: BoardConfig, id: string): CardCategory | null {
   const lower = id.toLowerCase();
-  return board.categoryKeywords.find(([k]) => lower.includes(k))?.[1] ?? "Opportunity";
+  return board.timeline.find(([k]) => lower.includes(k))?.[1] ?? null;
 }
 
 /** The world the board game plays in: the same city, minus the choices the tracks already make. */
@@ -225,15 +258,14 @@ export function planFor(world: WorldDefinition, board: BoardConfig, o: InvestOrd
   if (!n) throw new BoardGameError(`Unknown district "${o.district}".`);
   const L = board.levels;
   const quality = L.quality[o.tracks.quality]!;
-  const protection = L.protection[o.tracks.protection]!;
   // Where street carts barely sell, the player's "cart" works delivery rounds instead.
   const outlet = districtOf(board, o.district).outlet;
   const role = outlet === "delivery" ? "runner" : "vendor";
   const sellers = outlet === "delivery" ? [board.staff.runner, board.staff.secondRunner] : [board.staff.vendor, board.staff.secondVendor];
-  const staff: { candidateId: string; role: "vendor" | "runner" | "guard"; wageCpPerDay: number }[] = sellers
+  const staff: { candidateId: string; role: "vendor" | "runner"; wageCpPerDay: number }[] = sellers
     .slice(0, o.carts)
     .map((id) => ({ candidateId: id, role, wageCpPerDay: wageOf(world, id) }));
-  if (protection.guard) staff.push({ candidateId: board.staff.guard, role: "guard", wageCpPerDay: wageOf(world, board.staff.guard) });
+  // Protection is played at the table (gang rolls), so the simulated cart has none.
   return {
     ...structuredClone(board.basePlan),
     name,
@@ -245,7 +277,7 @@ export function planFor(world: WorldDefinition, board: BoardConfig, o: InvestOrd
     constructWorkload: o.tracks.production >= L.pushedFrom ? "pushed" : "steady",
     channels: o.carts === 2 ? [{ type: outlet, share: 0.5 }, { type: outlet, share: 0.5 }] : [{ type: outlet, share: 1 }],
     staff,
-    security: { precautions: protection.precautions, protectionPaymentCpPerWeek: protection.paymentCp },
+    security: { precautions: false, protectionPaymentCpPerWeek: 0 },
     advertisingCpPerWeek: 0,
     startingCapitalCp,
   } as BusinessPlanInput;
@@ -268,11 +300,18 @@ function boardPatch(world: WorldDefinition, board: BoardConfig, o: InvestOrder) 
   };
 }
 
-/** What the street already knows when a cart arrives (see BoardConfig.arrival). */
+/** Long enough to outlast any game. */
+const WHOLE_GAME_DAYS = 1000;
+
+/**
+ * What the street already knows when a cart arrives (see BoardConfig.arrival). The threads
+ * the table plays instead are frozen again on every arrival, so they never move.
+ */
 export function arrivalEffects(board: BoardConfig, district: string): Effect[] {
   const d = districtOf(board, district);
   const out: Effect[] = [...board.arrival.base];
-  for (const stat of ["danger", "law", "crowd"] as const) for (let i = 0; i < d[stat]; i++) out.push(...board.arrival.perPip[stat]);
+  for (const stat of ["danger", "law", "crowd"] as const) for (let i = 0; i < d[stat]; i++) out.push(...(board.arrival.perPip[stat] ?? []));
+  for (const threadId of board.frozenThreads) out.push({ kind: "thread", threadId, setProgress: 0, setStage: 0, freezeDays: WHOLE_GAME_DAYS });
   return out;
 }
 
@@ -356,7 +395,7 @@ export function createGame(world: WorldDefinition, board: BoardConfig, o: { play
       board: { district: p.district, tracks: { ...ZERO_TRACKS }, carts: 1, strikes: {}, freeLevels: 0, loanTaken: false, out: false, mustMove: false, showdown: null, stars: starsFor(board, state.business.hidden.reputation), timeline: [] },
       snapshot: snapshot(state),
       carry: { resolutions: {}, interventions: [] },
-      draft: { invest: null, answers: {}, prompts: {}, showdown: null },
+      draft: { invest: null, answers: {}, prompts: {}, showdown: null, gang: false },
     };
   });
   return { format: 1, kind: "board-game", seed: o.seed, startDay: o.startDay, weeks: board.weeks, createdAt: o.now, updatedAt: o.now, week: 1, phase: "invest", players, rounds: [] };
@@ -380,6 +419,10 @@ export interface InvestCheck {
   errors: string[];
 }
 
+/** Levels of Advertising and Protection bought for the week. */
+const weeklyLevels = (o: Pick<InvestOrder, "tracks">) => UPGRADE_TRACKS.reduce((a, t) => a + Math.max(0, o.tracks[t]), 0);
+
+/** Next week's order starts from this week's card (the DM changes only what the player changed). */
 export function orderOf(p: PlayerRecord): InvestOrder {
   return p.draft.invest ?? { district: p.board.district, tracks: { ...p.board.tracks }, carts: p.board.carts };
 }
@@ -393,7 +436,9 @@ export function checkInvest(board: BoardConfig, p: PlayerRecord, order: InvestOr
   const moving = order.district !== p.board.district;
   if (p.board.mustMove && !moving) errors.push("This cart was wrecked by the crew: it must move to another district.");
   if (moving && board.districts[order.district]) {
-    items.push({ text: `Move to ${order.district} (${board.moveFeeGp} gp) + entry fee`, gp: board.moveFeeGp + districtOf(board, order.district).entryGp });
+    // Chased out by a gang: no move fee, only the new district's entry fee.
+    const fee = p.board.mustMove ? 0 : board.moveFeeGp;
+    items.push({ text: `Move to ${order.district} (${fee ? `${fee} gp + ` : "chased out: no move fee, only "}entry fee)`, gp: fee + districtOf(board, order.district).entryGp });
   }
   if (order.carts === 2 && p.board.carts === 1) items.push({ text: "Second cart", gp: board.secondCartGp });
   let valid = true;
@@ -404,15 +449,16 @@ export function checkInvest(board: BoardConfig, p: PlayerRecord, order: InvestOr
       valid = false;
     }
   }
-  const bought = UPGRADE_TRACKS.reduce((a, t) => a + Math.max(0, order.tracks[t] - p.board.tracks[t]), 0);
-  const free = Math.min(bought, p.board.freeLevels);
-  if (bought > 0 && board.districts[order.district]) {
+  // Advertising and Protection are bought for this week only, per level.
+  const levels = valid ? weeklyLevels(order) : 0;
+  const free = Math.min(levels, p.board.freeLevels);
+  if (levels > 0 && board.districts[order.district]) {
     const each = levelCostGp(board, order.district);
-    const what = UPGRADE_TRACKS.filter((t) => order.tracks[t] > p.board.tracks[t])
-      .map((t) => `+${order.tracks[t] - p.board.tracks[t]} ${TRACK_LABEL[t]}`)
+    const what = UPGRADE_TRACKS.filter((t) => order.tracks[t] > 0)
+      .map((t) => `${TRACK_LABEL[t]} +${order.tracks[t]}`)
       .join(", ");
-    if (bought - free > 0) items.push({ text: `${what}${free > 0 ? ` (${bought - free} paid)` : ""} at ${each} gp each`, gp: (bought - free) * each });
-    if (free > 0) items.push({ text: `${free} free +1 (natural 20 or a won fight)`, gp: 0 });
+    const note = free > 0 ? ` (${free} level${free === 1 ? "" : "s"} free: natural 20)` : "";
+    items.push({ text: `${what} this week at ${each} gp a level${note}`, gp: (levels - free) * each });
   }
   const rentGp = board.districts[order.district]?.rentGp ?? 0;
   if (rentGp > 0) items.push({ text: `Pitch rent in ${order.district} this week`, gp: rentGp });
@@ -420,7 +466,7 @@ export function checkInvest(board: BoardConfig, p: PlayerRecord, order: InvestOr
   const bakeGp = valid ? bakeBillGp(board, order.tracks.quality, order.tracks.production, order.carts) : 0;
   if (valid) items.push({ text: `This week's bake: ${bakeLabel(board, order)}`, gp: bakeGp });
   const costGp = spendGp + bakeGp;
-  if (costGp > bankGp) errors.push(`That costs ${costGp} gp, but the bank only holds ${bankGp} gp. Bake fewer or plainer pies.`);
+  if (costGp > bankGp) errors.push(`That costs ${costGp} gp, but the bank only holds ${bankGp} gp. Bake fewer or plainer pies, or cut Advertising or Protection.`);
   if (p.board.showdown) errors.push("Record the fight with the crew first.");
   return { order, costGp, bakeGp, spendGp, bankGp, bankAfterGp: bankGp - costGp, items, errors };
 }
@@ -436,79 +482,90 @@ export function setInvest(board: BoardConfig, g: BoardGameFile, playerId: string
   return touch({ ...g, players }, now);
 }
 
-export function setShowdown(g: BoardGameFile, playerId: string, result: "won" | "lost", now: string): BoardGameFile {
+/**
+ * Record the fight two Strikes brought. Winning clears the Strikes and the players collect
+ * the gang's loot from the bank at once; losing clears them too, but the cart must move.
+ */
+export function setShowdown(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, playerId: string, result: "won" | "lost", now: string): BoardGameFile {
   if (g.phase !== "invest") throw new BoardGameError("Fights are settled before the week runs.");
+  const bw = boardWorld(world, board);
   const players = g.players.map((p) => {
     if (p.id !== playerId) return p;
     if (!p.board.showdown) throw new BoardGameError(`${p.name} has no fight to settle.`);
-    const board: PlayerBoard = { ...p.board, showdown: null, strikes: { ...p.board.strikes, [p.board.showdown.district]: 0 } };
+    const next: PlayerBoard = { ...p.board, showdown: null, strikes: { ...p.board.strikes, [p.board.showdown.district]: 0 } };
+    let snap = p.snapshot;
     if (result === "won") {
-      if (board.tracks.advertising < 3) board.tracks = { ...board.tracks, advertising: board.tracks.advertising + 1 };
-      else board.freeLevels += 1;
-    } else board.mustMove = true;
-    return { ...p, board, draft: { ...p.draft, showdown: result, invest: null } };
+      const state = applyIntervention(bw, restore(p.snapshot), {
+        authority: "players",
+        refId: `board-loot-w${g.week}-${p.id}`,
+        description: `Board game: the players beat ${p.board.showdown.crew} and took their loot`,
+        effects: [{ kind: "account", action: "deposit", amountCp: board.gang.lootGp * GP, note: `Loot from ${p.board.showdown.crew} (board game)` }],
+      }).state;
+      snap = snapshot(state);
+    } else next.mustMove = true;
+    return { ...p, board: next, snapshot: snap, draft: { ...p.draft, showdown: result, invest: null } };
   });
   return touch({ ...g, players }, now);
 }
 
-/** Board effects at the start of the week: the Invest order, crowding and any fight's outcome. */
+/** What an unblocked gang takes this week: the full amount, or whatever is left after Invest. */
+export function gangTakeGp(board: BoardConfig, p: PlayerRecord): number {
+  return Math.max(0, Math.min(board.gang.takeGp, checkInvest(board, p).bankAfterGp));
+}
+
+/** The DM records the Street Roll: did a gang get past this player's Protection this week? */
+export function setGang(board: BoardConfig, g: BoardGameFile, playerId: string, took: boolean, now: string): BoardGameFile {
+  if (g.phase !== "resolve") throw new BoardGameError("Street Rolls happen once the week is running.");
+  const players = g.players.map((p) => {
+    if (p.id !== playerId) return p;
+    if (p.board.out) throw new BoardGameError(`${p.name} is out of the game.`);
+    if (took && gangRange(board, orderOf(p).district) === 0) throw new BoardGameError("No gang works this district.");
+    return { ...p, draft: { ...p.draft, gang: took } };
+  });
+  return touch({ ...g, players }, now);
+}
+
+/** Board effects for the week: the Invest order, Advertising, crowding and any gang. */
 function weekInterventions(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, p: PlayerRecord, state: WorldState): ScheduledIntervention[] {
   const day = weekStartDay(g, g.week);
   const tag = `board-w${g.week}-${p.id}`;
   const out: ScheduledIntervention[] = [];
   const order = orderOf(p);
   const check = checkInvest(board, p, order);
-  const crew = p.board.showdown?.crew ?? crewName(world, state.seed, p.board.district);
-  if (p.draft.showdown === "won") {
-    out.push({
-      day,
-      authority: "players",
-      refId: `${tag}-fight`,
-      description: `Board game: the players won the fight with ${crew}`,
-      effects: [
-        { kind: "thread", threadId: "extortion", setProgress: 0, setStage: 0, freezeDays: 84 },
-        { kind: "removeCondition", id: "crew-defiance" },
-        { kind: "adjust", variable: "criminalAttention", delta: -35 },
-        { kind: "adjust", variable: "reputation", delta: 2 },
-        { kind: "addCondition", id: "stood-up-to-crew", label: `Stood up to ${crew}`, durationDays: 84, visibleToPlayers: true },
-        { kind: "reveal", topic: "street", text: `Word is ${crew} have decided we're more trouble than we're worth.` },
-      ],
-    });
-  } else if (p.draft.showdown === "lost") {
-    out.push({
-      day,
-      authority: "players",
-      refId: `${tag}-fight`,
-      description: `Board game: the players lost the fight with ${crew}`,
-      effects: [
-        { kind: "modifier", id: "board-cart-wrecked", label: "Cart wrecked by the crew", target: "demand", multiplier: 0, durationDays: 7 },
-        { kind: "adjust", variable: "reputation", delta: -3 },
-        { kind: "thread", threadId: "extortion", freezeDays: 56 },
-        { kind: "removeCondition", id: "crew-defiance" },
-      ],
-    });
-  }
   const effects: Effect[] = [];
   const current = { district: p.board.district, tracks: p.board.tracks, carts: p.board.carts };
   if (JSON.stringify(order) !== JSON.stringify(current) || p.draft.showdown) {
     effects.push({ kind: "plan", patch: boardPatch(world, board, order), note: "Board game: tracks, district and carts for the week" });
     if (order.district !== p.board.district) effects.push(...arrivalEffects(board, order.district));
   }
-  // Only upgrades, moves and carts leave the business here. The bake money stays in: the
-  // simulation spends it on the week's real costs, and payday hands back what's left.
+  // Only the week's Advertising and Protection, rent, moves and carts leave the business
+  // here. The bake money stays in: the simulation spends it on the week's real costs, and
+  // payday hands back what's left.
   if (check.spendGp > 0) {
     const bought = check.items.filter((i) => i.gp > 0 && !i.text.startsWith("This week's bake"));
     effects.push({ kind: "account", action: "withdraw", amountCp: check.spendGp * GP, note: `Board game: ${bought.map((i) => i.text).join(", ")}` });
   }
   if (effects.length) out.push({ day, authority: "players", refId: `${tag}-invest`, description: "Board game: the players invested", effects });
-  const push = board.levels.advertisingVisibility[order.tracks.advertising] ?? 0;
-  if (push > 0) {
+  const ads = board.levels.advertisingDemand[order.tracks.advertising] ?? 1;
+  if (ads !== 1) {
     out.push({
       day,
       authority: "players",
       refId: `${tag}-ads`,
-      description: `Board game: Advertising +${order.tracks.advertising} (criers and posters paid for at Invest)`,
-      effects: [{ kind: "adjust", variable: "visibility", delta: push }],
+      description: `Board game: Advertising +${order.tracks.advertising} this week (criers and posters paid for at Invest)`,
+      effects: [{ kind: "modifier", id: "board-ads", label: "Criers and posters this week", target: "demand", multiplier: ads, durationDays: 7 }],
+    });
+  }
+  // The Street Roll at the table: an unblocked gang took coins.
+  const takeGp = p.draft.gang ? gangTakeGp(board, p) : 0;
+  if (takeGp > 0) {
+    const crew = crewName(world, state.seed, order.district);
+    out.push({
+      day,
+      authority: "players",
+      refId: `${tag}-gang`,
+      description: `Board game: ${crew} got past the cart's Protection`,
+      effects: [{ kind: "account", action: "withdraw", amountCp: takeGp * GP, note: `Board game: handed ${takeGp} gp to ${crew}` }],
     });
   }
   const crowded = g.players.some((o) => o.id !== p.id && !o.board.out && orderOf(o).district === order.district);
@@ -537,7 +594,7 @@ export function startWeek(board: BoardConfig, g: BoardGameFile, now: string): Bo
 
 export function backToInvest(g: BoardGameFile, now: string): BoardGameFile {
   if (g.phase !== "resolve") throw new BoardGameError("The week hasn't started.");
-  return touch({ ...g, phase: "invest", players: g.players.map((p) => ({ ...p, draft: { ...p.draft, answers: {}, prompts: {} } })) }, now);
+  return touch({ ...g, phase: "invest", players: g.players.map((p) => ({ ...p, draft: { ...p.draft, answers: {}, prompts: {}, gang: false } })) }, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -663,19 +720,43 @@ export function answer(world: WorldDefinition, board: BoardConfig, g: BoardGameF
 // Payday
 // ---------------------------------------------------------------------------
 
-function lastingEffects(g: BoardGameFile, state: WorldState, weekEnd: number): { id: string; label: string; untilDay: number | null }[] {
-  const out: { id: string; label: string; untilDay: number | null }[] = [];
+/** Lasting effects a player can act on next week (see BoardConfig.timeline). */
+function lastingEffects(board: BoardConfig, state: WorldState, weekEnd: number): { id: string; label: string; untilDay: number | null; category: CardCategory }[] {
+  const out: { id: string; label: string; untilDay: number | null; category: CardCategory }[] = [];
+  const add = (kind: string, id: string, label: string, untilDay: number | null) => {
+    const category = timelineCategory(board, id);
+    if (category && !out.some((x) => x.label === label)) out.push({ id: `${kind}:${id}`, label, untilDay, category });
+  };
   for (const c of state.conditions) {
     if (!c.visibleToPlayers || c.id.startsWith("board-")) continue;
     if (c.untilDay !== undefined && c.untilDay <= weekEnd) continue;
-    out.push({ id: `cond:${c.id}`, label: c.label, untilDay: c.untilDay ?? null });
+    add("cond", c.id, c.label, c.untilDay ?? null);
   }
   for (const m of state.modifiers) {
     if (m.id.startsWith("board-") || m.untilDay <= weekEnd) continue;
-    out.push({ id: `mod:${m.id}`, label: m.label, untilDay: m.untilDay });
+    add("mod", m.id, m.label, m.untilDay);
   }
   return out;
 }
+
+/** Festivals in the district next week: a reason to bake more. */
+function festivalsAhead(world: WorldDefinition, district: string, from: number, to: number): string[] {
+  const out: string[] = [];
+  for (let day = from; day <= to; day++) {
+    const date = dateFromDay(world.calendar, day);
+    for (const f of date.festivals) {
+      const m = f.demandMultiplier[district] ?? f.demandMultiplier["*"] ?? 1;
+      if (m <= 1.05 || out.some((x) => x.startsWith(f.name))) continue;
+      out.push(`${f.name} (${date.weekdayName}): about ${Math.round((m - 1) * 100)}% more customers that day.`);
+    }
+  }
+  return out;
+}
+
+const turnedAwayOf = (w: { shortfall?: { turnedAway: { noBake: number; soldOut: number; allocation: number; shortHanded: number } } } | undefined) => {
+  const t = w?.shortfall?.turnedAway;
+  return t ? t.noBake + t.soldOut + t.allocation + t.shortHanded : 0;
+};
 
 function turnedAwayLine(state: WorldState, weekStart: number): string | null {
   const w = state.weeks.find((x) => x.startDay === weekStart);
@@ -689,13 +770,13 @@ function turnedAwayLine(state: WorldState, weekStart: number): string | null {
   return `About ${total} customers went home without a pie: ${why}.`;
 }
 
-function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, p: PlayerRecord, week: PlayerWeek, nextBoard: PlayerBoard, invest: InvestCheck, extraLines: CardLine[]): PaydayCard {
+function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, p: PlayerRecord, week: PlayerWeek, nextBoard: PlayerBoard, invest: InvestCheck, gangGp: number, loanGp: number, extraLines: CardLine[]): PaydayCard {
   const s1 = week.result.state;
   const from = weekStartDay(g, g.week);
   const to = weekEndDay(g, g.week);
   const record = s1.weeks.find((x) => x.startDay === from);
   const report = record ? buildWeeklyReport(boardWorld(world, board), s1, record) : null;
-  // Board-game Invest payments are withdrawals in the engine; the card shows them as coins instead.
+  // Board-game payments are withdrawals in the engine; the card shows them as coins instead.
   const story = (report?.lines ?? [])
     .filter((l, i) => i > 0 && l.brief && !l.basis.startsWith("DM-recorded withdrawal"))
     .map((l) => ({ text: l.text, basis: l.basis }));
@@ -703,9 +784,24 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
     .filter((e) => e.kind === "one-off" && e.day >= from && e.day <= to)
     .map((e) => ({ text: e.description, amountGp: Math.round(e.amountCp / GP) }))
     .filter((e) => e.amountGp !== 0);
-  // Coins on the table after Invest (upgrades and the prepaid bake already handed over).
-  const bankBefore = bankGpOf(week.start.business.cashCp) - invest.costGp;
+  // Coins on the table before payday (Invest and any gang already paid).
+  const bankStart = bankGpOf(week.start.business.cashCp);
+  const bankBefore = bankStart - invest.costGp - gangGp;
   const bankAfter = bankGpOf(s1.business.cashCp);
+  const order = invest.order;
+  const row: HistoryRow = {
+    week: g.week,
+    district: world.neighborhoods[order.district]?.name ?? order.district,
+    pies: record?.produced ?? 0,
+    quality: board.levels.qualityNames[order.tracks.quality] ?? "",
+    advertising: order.tracks.advertising,
+    protection: order.tracks.protection,
+    sold: record?.sold ?? 0,
+    wasted: record?.waste ?? 0,
+    turnedAway: turnedAwayOf(record),
+    gang: gangGp > 0,
+    gp: bankAfter - loanGp - bankStart,
+  };
   const delta = bankAfter - bankBefore;
   const loose = Math.max(0, Math.floor(s1.business.cashCp / GP) - bankAfter);
   const till = loose > 0 ? ` (${loose} gp more sits in the till until it makes a 10 gp coin.)` : "";
@@ -713,6 +809,11 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
   if (delta >= 0) lines.push({ kind: "collect", amountGp: delta, bankGp: bankAfter, text: `Collect ${delta} gp. Your bank should read ${bankAfter} gp.${till}` });
   else lines.push({ kind: "pay", amountGp: -delta, bankGp: bankAfter, text: `Pay ${-delta} gp to the bank. Your bank should read ${bankAfter} gp.${till}` });
   lines.push(...extraLines.filter((l) => l.kind === "loan" || l.kind === "out"));
+  const n = (x: number) => (x === 0 ? "none" : String(x));
+  lines.push({
+    kind: "history",
+    text: `Write down: ${row.pies} ${row.quality}, Advertising ${row.advertising ? `+${row.advertising}` : "none"}, Protection ${row.protection ? `+${row.protection}` : "none"}. Sold ${row.sold}, wasted ${n(row.wasted)}, turned away ${n(row.turnedAway)}. Week: ${row.gp >= 0 ? "+" : "−"}${Math.abs(row.gp)} gp.`,
+  });
   // Lasting effects that ended: flip their cards.
   for (const c of p.board.timeline) if (c.faceUp && !nextBoard.timeline.find((x) => x.id === c.id)?.faceUp) lines.push({ kind: "flip", text: `Flip ${c.category} card “${c.label}”${c.week ? ` (week ${c.week})` : " (until further notice)"}: the effect is over.` });
   // New cards.
@@ -730,10 +831,12 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
     week: g.week,
     district: world.neighborhoods[orderOf(p).district]?.name ?? orderOf(p).district,
     story,
-    money: { takingsGp: gp(record?.revenueCp ?? 0), costsGp: gp(record?.costsCp ?? 0), profitGp: gp(record?.profitCp ?? 0), bakeGp: invest.bakeGp, bake: bakeLabel(board, invest.order), oneOffs },
+    money: { takingsGp: gp(record?.revenueCp ?? 0), costsGp: gp(record?.costsCp ?? 0), profitGp: gp(record?.profitCp ?? 0), bakeGp: invest.bakeGp, bake: bakeLabel(board, invest.order), paidGp: invest.costGp + gangGp, oneOffs },
     turnedAway: turnedAwayLine(s1, from),
     lines,
     stillActive: nextBoard.timeline.filter((c) => c.faceUp).map((c) => `${c.label} (${c.week === null ? "until further notice" : `to week ${c.week}`})`),
+    comingUp: g.week < g.weeks ? festivalsAhead(world, order.district, weekStartDay(g, g.week + 1), weekEndDay(g, g.week + 1)) : [],
+    row,
   };
 }
 
@@ -753,6 +856,7 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
     if (!w) return p;
     const order = orderOf(p);
     const invest = checkInvest(board, p, order);
+    const gangGp = p.draft.gang ? gangTakeGp(board, p) : 0;
     let state = w.result.state;
     const extra: CardLine[] = [];
     const next: PlayerBoard = {
@@ -761,47 +865,50 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
       tracks: { ...order.tracks },
       carts: order.carts,
       strikes: { ...p.board.strikes },
-      freeLevels: Math.max(0, p.board.freeLevels - UPGRADE_TRACKS.reduce((a, t) => a + Math.max(0, order.tracks[t] - p.board.tracks[t]), 0)),
+      freeLevels: Math.max(0, p.board.freeLevels - weeklyLevels(order)),
       mustMove: false,
       timeline: p.board.timeline.map((c) => ({ ...c })),
     };
-    // Pay-or-roll results: Strikes and natural 20s.
+    // Pay-or-roll results: natural 20s.
     for (const pr of w.prompts) {
       const a = p.draft.answers[pr.decisionId];
-      if (!a || a.kind !== "trouble") continue;
-      const rule = board.trouble.find((t) => t.eventId === pr.eventId);
-      if (a.result === "nat20") {
+      if (a?.kind === "trouble" && a.result === "nat20") {
         next.freeLevels += 1;
-        extra.push({ kind: "strike", text: `Natural 20! Take a free +1 on Protection or Advertising at the next Invest.` });
-      }
-      if (a.result === "failed" && rule && outcomeOf(rule, "failed").strike) {
-        const n = (next.strikes[order.district] ?? 0) + 1;
-        next.strikes[order.district] = n;
-        const crew = crewName(bw, state.seed, order.district);
-        extra.push({ kind: "strike", text: `Strike: put a Strike token on ${bw.neighborhoods[order.district]?.name ?? order.district} (${n} of ${board.strikesForShowdown}).` });
-        if (n >= board.strikesForShowdown) {
-          next.showdown = { district: order.district, crew };
-          extra.push({ kind: "initiative", text: `${crew} have decided you're done in ${bw.neighborhoods[order.district]?.name ?? order.district}. ROLL INITIATIVE!` });
-        }
+        extra.push({ kind: "strike", text: `Natural 20! Next week, one level of Advertising or Protection is free.` });
       }
     }
-    // Timeline: one-off events face down this week; lasting effects face up where they end.
-    for (const e of state.events) {
-      if (e.day < from || e.day > to || !e.visibleToPlayers || e.severity === "minor") continue;
-      next.timeline.push({ id: `ev:${e.id}`, category: categoryFor(board, e.eventId), label: e.title, week: g.week, faceUp: false, sourceId: e.id });
+    // The Street Roll: a gang that got past Protection leaves a Strike; two mean a fight.
+    if (p.draft.gang) {
+      const n = (next.strikes[order.district] ?? 0) + 1;
+      const where = bw.neighborhoods[order.district]?.name ?? order.district;
+      next.strikes[order.district] = n;
+      const crew = crewName(bw, state.seed, order.district);
+      extra.push({ kind: "strike", text: `Strike: put a Strike token on ${where} (${n} of ${board.strikesForShowdown}).` });
+      if (n >= board.strikesForShowdown) {
+        next.showdown = { district: order.district, crew };
+        extra.push({ kind: "initiative", text: `${crew} have decided you're done in ${where}. ROLL INITIATIVE! Win and you take ${board.gang.lootGp} gp of their loot; lose and your cart must move.` });
+      }
     }
-    const lasting = lastingEffects(g, state, to);
+    // Timeline: only lasting effects a player can act on, face up in the slot where they end.
+    const lasting = lastingEffects(board, state, to);
     for (const c of next.timeline) if (c.faceUp && !lasting.some((l) => l.id === c.sourceId)) c.faceUp = false;
     for (const l of lasting) {
       if (next.timeline.some((c) => c.sourceId === l.id && c.faceUp)) continue;
       const endWeek = l.untilDay === null ? null : weekOfDay(g, l.untilDay);
-      next.timeline.push({ id: `${l.id}@w${g.week}`, category: categoryFor(board, l.id), label: l.label, week: endWeek !== null && endWeek <= g.weeks ? endWeek : null, faceUp: true, sourceId: l.id });
+      next.timeline.push({ id: `${l.id}@w${g.week}`, category: l.category, label: l.label, week: endWeek !== null && endWeek <= g.weeks ? endWeek : null, faceUp: true, sourceId: l.id });
     }
     // Money trouble: a player who can't pay for next week's smallest bake (and the pitch rent) takes the guild
     // loan; if that still isn't enough, they're out. (After the last week, only debt counts.)
-    const floorGp = g.week < g.weeks ? minimumBakeGp(board) + (board.districts[order.district]?.rentGp ?? 0) : 0;
+    let floorGp = g.week < g.weeks ? minimumBakeGp(board) + (board.districts[order.district]?.rentGp ?? 0) : 0;
+    // A fight is coming: if it's lost, the cart must be able to move to the cheapest district.
+    if (next.showdown && g.week < g.weeks) {
+      const cheapest = Math.min(...Object.values(board.districts).filter((d) => d.id !== order.district).map((d) => d.entryGp + d.rentGp));
+      floorGp = Math.max(floorGp, minimumBakeGp(board) + cheapest);
+    }
+    let loanGp = 0;
     if (bankGpOf(state.business.cashCp) < floorGp) {
       if (!next.loanTaken) {
+        loanGp = board.loan.amountGp;
         state = applyIntervention(bw, state, { authority: "players", description: "Board game: the guild loan", refId: `board-loan-${p.id}`, effects: [{ kind: "account", action: "deposit", amountCp: board.loan.amountGp * GP, note: "Guild loan (board game)" }] }).state;
         next.loanTaken = true;
         extra.push({ kind: "loan", text: `Take the Guild loan: ${board.loan.amountGp} gp now, ${board.loan.repayGp} gp back at the end of the game.` });
@@ -812,7 +919,7 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
       }
     }
     next.stars = starsFor(board, state.business.hidden.reputation);
-    const card = buildCard(bw, board, g, p, { ...w, result: { ...w.result, state } }, next, invest, extra);
+    const card = buildCard(bw, board, g, p, { ...w, result: { ...w.result, state } }, next, invest, gangGp, loanGp, extra);
     cards.push(card);
     // Carry forward only what still lies ahead.
     const open = new Set(state.pending.map((d) => d.id));
@@ -820,7 +927,7 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
     const answered = answerInputs(board, p, w, new Map([...state.pending, ...w.result.state.pending].map((d) => [d.id, d])), w.result);
     const resolutions = Object.fromEntries(Object.entries({ ...p.carry.resolutions, ...answered.resolutions }).filter(([id]) => open.has(id)));
     const interventions = [...p.carry.interventions, ...answered.interventions].filter((iv) => iv.day > to && !applied.has(iv.refId ?? ""));
-    return { ...p, board: next, snapshot: snapshot(state), carry: { resolutions, interventions }, draft: { invest: null, answers: {}, prompts: {}, showdown: null } };
+    return { ...p, board: next, snapshot: snapshot(state), carry: { resolutions, interventions }, draft: { invest: null, answers: {}, prompts: {}, showdown: null, gang: false } };
   });
   const { previous: _drop, ...before } = g;
   return touch({ ...g, previous: JSON.stringify(before), players, rounds: [...g.rounds, { week: g.week, cards }], week: g.week + 1, phase: "invest" }, now);
@@ -855,6 +962,21 @@ export function standings(board: BoardConfig, g: BoardGameFile): Standing[] {
       return { playerId: p.id, name: p.name, color: p.color, bankGp, loanGp, scoreGp: p.board.out ? 0 : bankGp - loanGp, stars: p.board.stars, out: p.board.out };
     })
     .sort((a, b) => Number(a.out) - Number(b.out) || b.scoreGp - a.scoreGp || b.stars - a.stars);
+}
+
+/**
+ * The co-op pot: the players share what the team made above everyone's starting money
+ * (banks less loans; a player who went out lost their stake). Renown is added by hand.
+ */
+export function teamPot(board: BoardConfig, g: BoardGameFile): { profitGp: number; shareGp: number; players: number } {
+  const banked = standings(board, g).reduce((a, s) => a + s.scoreGp, 0);
+  const profitGp = banked - board.startingBankGp * g.players.length;
+  return { profitGp, shareGp: Math.floor(Math.max(0, profitGp) / g.players.length), players: g.players.length };
+}
+
+/** Every payday row a player has written down so far. */
+export function historyOf(g: BoardGameFile, playerId: string): HistoryRow[] {
+  return g.rounds.flatMap((r) => r.cards.filter((c) => c.playerId === playerId && c.row).map((c) => c.row));
 }
 
 export function weekDates(world: WorldDefinition, g: BoardGameFile, week: number) {

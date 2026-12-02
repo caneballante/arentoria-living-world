@@ -362,12 +362,10 @@ details > summary { cursor: pointer; color: var(--ink-2); }
 .tb-name { font-weight: 700; font-size: 16px; }
 .tb-bank { font-size: 20px; font-weight: 700; }
 .tb-strike-badge { color: var(--critical); font-weight: 600; }
-.tb-pips { display: inline-flex; gap: 5px; align-items: center; }
-.tb-pips i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--ink-2); box-sizing: border-box; display: block; }
-.tb-pips i.on { background: var(--ink); border-color: var(--ink); }
-.tb-track { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; gap: 8px; align-items: center; }
+.tb-track { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; align-items: center; }
+.tb-track .seg button { padding: 5px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tb-track-label { font-weight: 600; font-size: 14px; }
-.tb-track .btn-small { min-width: 32px; min-height: 32px; font-size: 16px; }
+
 .tb-cost { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .tb-initiative { margin: 12px 14px; padding: 10px 12px; border-radius: 8px; background: var(--critical); color: #fff; }
 .tb-initiative .btn { background: #fff; color: #1a1a19; }
@@ -403,3 +401,10 @@ details > summary { cursor: pointer; color: var(--ink-2); }
 .tb-grid td { padding: 2px; }
 .tb-grid button { width: 100%; padding: 4px 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
 .tb-grid button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); outline: 2px solid var(--accent); font-weight: 700; }
+.tb-history-wrap { overflow-x: auto; }
+.tb-history { border-collapse: collapse; width: 100%; font-size: 12px; white-space: nowrap; }
+.tb-history th, .tb-history td { padding: 3px 5px; border-bottom: 1px solid var(--border); text-align: left; }
+.tb-history th { font-weight: 600; color: var(--ink-2); }
+.tb-history td.num, .tb-history th:nth-child(n + 5) { text-align: right; }
+.tb-street { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.tb-line-history { font-weight: 600; }

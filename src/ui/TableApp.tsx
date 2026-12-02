@@ -5,14 +5,14 @@
  * game; this page only sends what happened at the table.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { Answer, InvestOrder, PaydayCard, Prompt, RollResult, TableDistrict, TablePlayer, TableView, Track, TrackLevels } from "./types";
+import type { Answer, HistoryRow, InvestOrder, PaydayCard, Prompt, RollResult, TableDistrict, TablePlayer, TableView, Track, TrackLevels } from "./types";
 
 type Loaded = { exists: true; view: TableView } | { exists: false; districts: TableDistrict[]; startingBankGp: number };
 
-/** Upgrades bought with coins. Quality and Production are the week's bake (the grid). */
-const UPGRADES: { id: Track; label: string; helps: string }[] = [
-  { id: "protection", label: "Protection", helps: "Crews" },
-  { id: "advertising", label: "Advertising", helps: "More customers · Rivals" },
+/** Bought for the week, per level. Quality and Production are the week's bake (the grid). */
+const UPGRADES: { id: Track; label: string }[] = [
+  { id: "advertising", label: "Advertising" },
+  { id: "protection", label: "Protection" },
 ];
 const COLORS = [
   { value: "#c0392b", label: "Red" },
@@ -36,14 +36,52 @@ async function api<T>(body?: unknown): Promise<T> {
 }
 
 const stars = (n: number) => "★".repeat(n) + "☆".repeat(Math.max(0, 5 - n));
+const level = (n: number) => (n > 0 ? `+${n}` : "–");
+const gangText = (range: number) => (range > 0 ? `gang on 1–${range}` : "no gangs");
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n)}`;
 
-function Pips({ n, max = 3 }: { n: number; max?: number }) {
+/** What each player has written down so far: the way to zero in on the right settings. */
+function History({ rows }: { rows: HistoryRow[] }) {
+  if (!rows.length) return null;
   return (
-    <span className="tb-pips" aria-label={`${n} of ${max}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <i key={i} className={i < n ? "on" : ""} />
-      ))}
-    </span>
+    <div className="stack" style={{ gap: 4 }}>
+      <div className="tb-card-sub">History</div>
+      <div className="tb-history-wrap">
+        <table className="tb-history">
+          <thead>
+            <tr>
+              <th scope="col">Wk</th>
+              <th scope="col">Where</th>
+              <th scope="col">Pies</th>
+              <th scope="col">Quality</th>
+              <th scope="col" title="Advertising">Ads</th>
+              <th scope="col" title="Protection">Prot</th>
+              <th scope="col">Sold</th>
+              <th scope="col">Wasted</th>
+              <th scope="col" title="Customers turned away">Turned away</th>
+              <th scope="col">Week</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.week}>
+                <td className="num">{r.week}</td>
+                <td>{r.district}</td>
+                <td className="num">{r.pies}</td>
+                <td>{r.quality}</td>
+                <td className="num">{level(r.advertising)}</td>
+                <td className="num">{level(r.protection)}{r.gang ? " ✗" : ""}</td>
+                <td className="num">{r.sold}</td>
+                <td className="num">{r.wasted}</td>
+                <td className="num">{r.turnedAway}</td>
+                <td className="num">{signed(r.gp)} gp</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.some((r) => r.gang) && <span className="hint">✗ = a gang got through that week.</span>}
+    </div>
   );
 }
 
@@ -200,7 +238,7 @@ function BakeGridPicker({ grid, names, quality, production, busy, onPick }: { gr
           ))}
         </tbody>
       </table>
-      <span className="hint">Rent, wages and fuel are included. Payday hands back any bake money you didn't need. Better pies also help with the City Watch.</span>
+      <span className="hint">Rent, wages and fuel are included. Payday hands back any bake money you didn't need.</span>
     </div>
   );
 }
@@ -216,7 +254,7 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
       <PlayerHead p={p} />
       {p.showdown ? (
         <div className="tb-initiative">
-          <strong>Roll initiative!</strong> {p.showdown.crew} want {p.name} out of {p.showdown.districtName}. Run the fight, then record how it went.
+          <strong>Roll initiative!</strong> {p.showdown.crew} want {p.name} out of {p.showdown.districtName}. Run the fight, then record how it went. Win: the players take {view.rules.gang.lootGp} gp of loot from the bank. Lose: the cart must move.
           <div className="row" style={{ marginTop: 8 }}>
             <button type="button" className="btn btn-small" disabled={busy} onClick={() => send({ action: "showdown", playerId: p.id, result: "won" })}>
               The players won
@@ -235,7 +273,7 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
                 {view.districts.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
-                    {d.id === p.district ? " (here now)" : ` · move ${view.rules.moveFeeGp} + ${d.entryGp} gp`}
+                    {d.id === p.district ? " (here now)" : ` · move ${view.rules.moveFeeGp} + ${d.entryGp} gp`} · {gangText(d.gangRange)}
                   </option>
                 ))}
               </select>
@@ -255,31 +293,29 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
           {p.mustMove && <p className="issues" style={{ margin: 0 }}>The crew wrecked this cart: it must move to another district this week.</p>}
           <BakeGridPicker grid={view.bake.carts[order.carts]} names={view.bake.qualityNames} quality={order.tracks.quality} production={order.tracks.production} busy={busy} onPick={(quality, production) => set({ tracks: { ...order.tracks, quality, production } })} />
           <div className="stack" style={{ gap: 6 }}>
-            <div className="tb-card-sub">Upgrades</div>
+            <div className="tb-card-sub">This week's Advertising and Protection (paid now)</div>
             {UPGRADES.map((t) => {
-              const now = p.tracks[t.id];
               const want = order.tracks[t.id];
+              const each = dest?.levelCostGp ?? 10;
               return (
                 <div key={t.id} className="tb-track">
-                  <span className="tb-track-label">
-                    {t.label} <span className="hint">· {t.helps}</span>
-                  </span>
-                  <button type="button" className="btn btn-small" aria-label={`Lower ${t.label}`} disabled={busy || want <= 0} onClick={() => setTrack(t.id, want - 1)}>
-                    −
-                  </button>
-                  <Pips n={want} max={view.rules.maxLevel} />
-                  <button type="button" className="btn btn-small" aria-label={`Raise ${t.label}`} disabled={busy || want >= view.rules.maxLevel} onClick={() => setTrack(t.id, want + 1)}>
-                    +
-                  </button>
-                  <span className="hint num" style={{ minWidth: 48, textAlign: "right" }}>{want > now ? `+${want - now} new` : want < now ? `${want - now}` : ""}</span>
+                  <span className="tb-track-label">{t.label}</span>
+                  <div className="seg" role="group" aria-label={`${t.label} this week`}>
+                    {Array.from({ length: view.rules.maxLevel + 1 }, (_, n) => (
+                      <button key={n} type="button" aria-pressed={want === n} disabled={busy} onClick={() => setTrack(t.id, n)} aria-label={`${t.label} ${n === 0 ? "none" : `+${n}`}, ${n * each} gp`}>
+                        {n === 0 ? "None" : `+${n} · ${n * each}`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               );
             })}
             <span className="hint">
-              Each +1 costs {dest?.levelCostGp ?? 10} gp in {dest?.name ?? "this district"} and lasts. Lowering one gives nothing back.
-              {p.freeLevels > 0 && ` ${p.freeLevels} free +1 (natural 20 or a won fight).`}
+              Paid every week, {dest?.levelCostGp ?? 10} gp a level in {dest?.name ?? "this district"}. Advertising brings {view.rules.advertisingBoostPct.slice(1).map((x) => `${x}%`).join(" / ")} more customers this week. Protection rolls one d6 a level against a gang ({dest ? gangText(dest.gangRange) : "see the map"}); {view.rules.gang.blockOn}+ blocks.
+              {p.freeLevels > 0 && ` ${p.freeLevels} level${p.freeLevels === 1 ? "" : "s"} free this week (natural 20).`}
             </span>
           </div>
+          <History rows={p.history} />
           <div className="tb-cost">
             {inv.items.length ? (
               <ul className="plain small">
@@ -364,17 +400,47 @@ function PromptCard({ p, pr, busy, send }: { p: TablePlayer; pr: Prompt & { answ
   );
 }
 
-function ResolvePanel({ p, busy, send }: { p: TablePlayer; busy: boolean; send: (b: unknown) => void }) {
+/** The Street Roll happens at the table; the app only needs to know if a gang took coins. */
+function StreetRoll({ p, view, busy, send }: { p: TablePlayer; view: TableView; busy: boolean; send: (b: unknown) => void }) {
+  const g = p.gang;
+  if (!g) return null;
+  const dice = g.protection;
+  return (
+    <div className="tb-street">
+      <div className="row" style={{ gap: 6 }}>
+        <span className="badge">Street Roll</span>
+        <span className="small">
+          d20: {gangText(g.range)}.{" "}
+          {g.range > 0 && (dice > 0 ? `Protection +${dice}: roll ${dice} d6, any ${view.rules.gang.blockOn}+ blocks.` : "No Protection this week: nothing blocks.")}
+        </span>
+      </div>
+      {g.range > 0 && (
+        <div className="seg" role="group" aria-label="Did a gang get through?">
+          <button type="button" aria-pressed={!g.took} disabled={busy} onClick={() => send({ action: "gang", playerId: p.id, took: false })}>
+            No gang got through
+          </button>
+          <button type="button" aria-pressed={g.took} disabled={busy} onClick={() => send({ action: "gang", playerId: p.id, took: true })}>
+            Gang took {g.takeGp} gp
+          </button>
+        </div>
+      )}
+      {g.took && <span className="hint">The player hands {g.takeGp} gp to the bank now. Payday adds the Strike.</span>}
+    </div>
+  );
+}
+
+function ResolvePanel({ p, view, busy, send }: { p: TablePlayer; view: TableView; busy: boolean; send: (b: unknown) => void }) {
   return (
     <section className="panel tb-player" style={{ borderTopColor: p.color }}>
       <PlayerHead p={p} />
       <div className="stack" style={{ gap: 10, padding: "12px 14px" }}>
         {p.out ? (
           <span className="secondary">Out of the game.</span>
-        ) : p.prompts.length === 0 ? (
-          <span className="secondary">Nothing needs an answer this week.</span>
         ) : (
-          p.prompts.map((pr) => <PromptCard key={pr.decisionId} p={p} pr={pr} busy={busy} send={send} />)
+          <>
+            <StreetRoll p={p} view={view} busy={busy} send={send} />
+            {p.prompts.length === 0 ? <span className="secondary">No cards this week.</span> : p.prompts.map((pr) => <PromptCard key={pr.decisionId} p={p} pr={pr} busy={busy} send={send} />)}
+          </>
         )}
       </div>
     </section>
@@ -405,7 +471,7 @@ function Card({ c }: { c: PaydayCard }) {
         </ul>
       )}
       <p className="small secondary" style={{ margin: 0 }}>
-        Baked {c.money.bake} (prepaid {c.money.bakeGp} gp). Takings {c.money.takingsGp} gp; the week really cost {c.money.costsGp} gp: {c.money.profitGp >= 0 ? "a profit" : "a loss"} of {Math.abs(c.money.profitGp)} gp.
+        Baked {c.money.bake}. Paid {c.money.paidGp} gp in coins this week (bake {c.money.bakeGp} gp); takings {c.money.takingsGp} gp.
         {c.money.oneOffs.length > 0 && ` Includes ${c.money.oneOffs.map((o) => `${o.text} (${o.amountGp > 0 ? "+" : ""}${o.amountGp} gp)`).join("; ")}.`}
       </p>
       {c.turnedAway && <p className="small" style={{ margin: 0 }}>{c.turnedAway}</p>}
@@ -413,12 +479,17 @@ function Card({ c }: { c: PaydayCard }) {
         <div className="tb-card-sub">Table changes</div>
         <ol className="tb-changes">
           {c.lines.map((l, i) => (
-            <li key={i} className={l.kind === "initiative" ? "tb-line-initiative" : l.kind === "out" ? "tb-line-out" : undefined}>
+            <li key={i} className={l.kind === "initiative" ? "tb-line-initiative" : l.kind === "out" ? "tb-line-out" : l.kind === "history" ? "tb-line-history" : undefined}>
               {l.text}
             </li>
           ))}
         </ol>
       </div>
+      {c.comingUp?.length > 0 && (
+        <p className="small" style={{ margin: 0 }}>
+          <strong>Next week:</strong> {c.comingUp.join(" ")}
+        </p>
+      )}
       {c.stillActive.length > 0 && (
         <p className="small" style={{ margin: 0 }}>
           <strong>Still active:</strong> {c.stillActive.join(" · ")}
@@ -475,7 +546,7 @@ export function TableApp() {
   const investErrors = v.phase === "invest" ? active.flatMap((p) => p.invest?.errors ?? []).length + active.filter((p) => p.showdown).length : 0;
   const steps = [
     { id: "invest", label: "1 · Invest" },
-    { id: "resolve", label: "2 · Pay or roll" },
+    { id: "resolve", label: "2 · Street Roll & cards" },
     { id: "payday", label: "3 · Payday" },
   ];
 
@@ -520,7 +591,17 @@ export function TableApp() {
 
       {v.phase === "finished" && (
         <section className="panel panel-pad">
-          <h2 style={{ marginTop: 0 }}>Final standings</h2>
+          <h2 style={{ marginTop: 0 }}>The team's pot</h2>
+          <p style={{ marginTop: 0 }}>
+            {v.team.profitGp > 0 ? (
+              <>
+                The team made <strong className="num">{v.team.profitGp} gp</strong> above its starting money: <strong className="num">{v.team.shareGp} gp</strong> each for {v.team.players} players. Add 10 gp of Renown per token before splitting.
+              </>
+            ) : (
+              <>The team made no profit ({signed(v.team.profitGp)} gp), so there's nothing to split. Renown tokens still pay 10 gp each.</>
+            )}
+          </p>
+          <h3 style={{ margin: "0 0 6px" }}>Each cart</h3>
           <ol className="tb-standings">
             {v.standings.map((s) => (
               <li key={s.playerId}>
@@ -540,7 +621,7 @@ export function TableApp() {
         <section className="stack" style={{ gap: 10 }}>
           <div className="row">
             <h2 style={{ margin: 0 }}>Week {v.lastRound.week} payday</h2>
-            <span className="secondary small">Read each card aloud; players make every table change.</span>
+            <span className="secondary small">Read each card aloud; players make every table change. Team so far: {signed(v.team.profitGp)} gp.</span>
             <div className="spacer" />
             <button type="button" className="btn btn-small no-print" onClick={() => window.print()}>
               Print cards
@@ -581,8 +662,8 @@ export function TableApp() {
       {v.phase === "resolve" && (
         <section className="stack no-print" style={{ gap: 10 }}>
           <div className="row">
-            <h2 style={{ margin: 0 }}>Pay or roll</h2>
-            <span className="secondary small">{waiting ? `${waiting} card${waiting === 1 ? "" : "s"} still to settle. New cards can appear as the week plays on.` : "Everything is settled."}</span>
+            <h2 style={{ margin: 0 }}>Street Roll & cards</h2>
+            <span className="secondary small">{waiting ? `${waiting} card${waiting === 1 ? "" : "s"} still to settle. New cards can appear as the week plays on.` : "Everyone rolls a d20. Record any gang that got through, then Payday."}</span>
             <div className="spacer" />
             <button type="button" className="btn btn-small" disabled={busy} onClick={() => send({ action: "back" })}>
               Back to Invest
@@ -593,7 +674,7 @@ export function TableApp() {
           </div>
           <div className="grid-cards">
             {v.players.map((p) => (
-              <ResolvePanel key={p.id} p={p} busy={busy} send={send} />
+              <ResolvePanel key={p.id} p={p} view={v} busy={busy} send={send} />
             ))}
           </div>
         </section>
