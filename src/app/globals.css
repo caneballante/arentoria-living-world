@@ -397,3 +397,9 @@ details > summary { cursor: pointer; color: var(--ink-2); }
 .tb-standings li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: 16px; }
 .tb-standings li .small { grid-column: 2 / -1; }
 @media print { .tb-card { box-shadow: none; border: 1px solid #999; } .grid-cards { grid-template-columns: 1fr 1fr; } }
+.tb-grid { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tb-grid th { font-weight: 600; padding: 2px 4px; text-align: center; }
+.tb-grid th[scope="row"] { text-align: right; padding-right: 8px; }
+.tb-grid td { padding: 2px; }
+.tb-grid button { width: 100%; padding: 4px 0; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+.tb-grid button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); outline: 2px solid var(--accent); font-weight: 700; }

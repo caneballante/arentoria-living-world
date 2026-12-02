@@ -6,7 +6,10 @@ import { restore } from "../engine/simulate";
 import type { WorldDefinition } from "../engine/types";
 import type { BoardConfig, TrackLevels } from "../world/boardgame";
 import {
+  bakeBillGp,
+  bakePies,
   bankGpOf,
+  minimumBakeGp,
   checkInvest,
   levelCostGp,
   playWeek,
@@ -29,6 +32,7 @@ export interface TableDistrict {
   danger: number;
   law: number;
   entryGp: number;
+  rentGp: number;
   gold: boolean;
   levelCostGp: number;
   tagline: string;
@@ -63,12 +67,26 @@ export interface TableView {
   dates: { from: string; to: string } | null;
   seed: string;
   districts: TableDistrict[];
-  rules: { maxLevel: number; moveFeeGp: number; secondCartGp: number; loan: { amountGp: number; repayGp: number }; startingBankGp: number; strikesForShowdown: number };
+  rules: { maxLevel: number; moveFeeGp: number; secondCartGp: number; loan: { amountGp: number; repayGp: number }; startingBankGp: number; strikesForShowdown: number; minimumBakeGp: number };
+  /** The bake grid (the laminated card): rows are Production levels, columns Quality levels. */
+  bake: BakeGrid;
   players: TablePlayer[];
   lastRound: RoundRecord | null;
   roundsPlayed: number;
   standings: Standing[];
   canUndo: boolean;
+}
+
+export interface BakeGrid {
+  qualityNames: string[];
+  /** By cart count: one row per Production level. */
+  carts: Record<1 | 2, { pies: number; prices: number[] }[]>;
+}
+
+export function bakeGrid(board: BoardConfig): BakeGrid {
+  const rows = (carts: 1 | 2) =>
+    board.levels.production.map((_, p) => ({ pies: bakePies(board, p, carts), prices: board.levels.quality.map((_, q) => bakeBillGp(board, q, p, carts)) }));
+  return { qualityNames: board.levels.qualityNames, carts: { 1: rows(1), 2: rows(2) } };
 }
 
 export function tableDistricts(world: WorldDefinition, board: BoardConfig): TableDistrict[] {
@@ -100,7 +118,7 @@ export function buildTableView(world: WorldDefinition, board: BoardConfig, g: Bo
       bankGp: p.board.out ? 0 : bankGpOf(state.business.cashCp) - (g.phase === "resolve" && !finished ? checkInvest(board, p).costGp : 0),
       showdown: p.board.showdown ? { crew: p.board.showdown.crew, districtName: name(p.board.showdown.district) } : null,
       timeline: p.board.timeline,
-      invest: check ? { order: check.order, costGp: check.costGp, bankAfterGp: check.bankAfterGp, items: check.items.map((i) => ({ ...i, text: i.text.replace(/Move to ([a-z-]+)/, (_, id: string) => `Move to ${name(id)}`) })), errors: check.errors } : null,
+      invest: check ? { order: check.order, costGp: check.costGp, bankAfterGp: check.bankAfterGp, items: check.items.map((i) => ({ ...i, text: i.text.replace(/Move to ([a-z-]+)/, (_, id: string) => `Move to ${name(id)}`).replace(/Pitch rent in ([a-z-]+)/, (_, id: string) => `Pitch rent in ${name(id)}`) })), errors: check.errors } : null,
       prompts: week ? week.prompts.map((pr) => ({ ...pr, answer: p.draft.answers[pr.decisionId] ?? null })) : [],
       waiting: week ? week.open.length : 0,
     };
@@ -112,7 +130,8 @@ export function buildTableView(world: WorldDefinition, board: BoardConfig, g: Bo
     dates: finished ? null : weekDates(world, g, g.week),
     seed: g.seed,
     districts: tableDistricts(world, board),
-    rules: { maxLevel: board.maxLevel, moveFeeGp: board.moveFeeGp, secondCartGp: board.secondCartGp, loan: board.loan, startingBankGp: board.startingBankGp, strikesForShowdown: board.strikesForShowdown },
+    rules: { maxLevel: board.maxLevel, moveFeeGp: board.moveFeeGp, secondCartGp: board.secondCartGp, loan: board.loan, startingBankGp: board.startingBankGp, strikesForShowdown: board.strikesForShowdown, minimumBakeGp: minimumBakeGp(board) },
+    bake: bakeGrid(board),
     players,
     lastRound: g.rounds[g.rounds.length - 1] ?? null,
     roundsPlayed: g.rounds.length,

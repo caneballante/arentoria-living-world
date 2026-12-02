@@ -9,11 +9,10 @@ import type { Answer, InvestOrder, PaydayCard, Prompt, RollResult, TableDistrict
 
 type Loaded = { exists: true; view: TableView } | { exists: false; districts: TableDistrict[]; startingBankGp: number };
 
-const TRACKS: { id: Track; label: string; helps: string }[] = [
+/** Upgrades bought with coins. Quality and Production are the week's bake (the grid). */
+const UPGRADES: { id: Track; label: string; helps: string }[] = [
   { id: "protection", label: "Protection", helps: "Crews" },
   { id: "advertising", label: "Advertising", helps: "More customers · Rivals" },
-  { id: "quality", label: "Quality", helps: "Pricier pies · City Watch" },
-  { id: "production", label: "Production", helps: "More pies" },
 ];
 const COLORS = [
   { value: "#c0392b", label: "Red" },
@@ -172,6 +171,40 @@ function PlayerHead({ p }: { p: TablePlayer }) {
   );
 }
 
+/** The laminated card: circle how many pies and how good. The price is paid up front. */
+function BakeGridPicker({ grid, names, quality, production, busy, onPick }: { grid: { pies: number; prices: number[] }[]; names: string[]; quality: number; production: number; busy: boolean; onPick: (quality: number, production: number) => void }) {
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <div className="tb-card-sub">This week's bake (paid now)</div>
+      <table className="tb-grid">
+        <thead>
+          <tr>
+            <th scope="col">Pies</th>
+            {names.map((n) => (
+              <th key={n} scope="col">{n}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {grid.map((row, pi) => (
+            <tr key={row.pies}>
+              <th scope="row" className="num">{row.pies}</th>
+              {row.prices.map((gp, qi) => (
+                <td key={qi}>
+                  <button type="button" aria-pressed={qi === quality && pi === production} disabled={busy} onClick={() => onPick(qi, pi)} aria-label={`${row.pies} ${names[qi]} pies, ${gp} gp`}>
+                    {gp}
+                  </button>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <span className="hint">Rent, wages and fuel are included. Payday hands back any bake money you didn't need. Better pies also help with the City Watch.</span>
+    </div>
+  );
+}
+
 function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView; busy: boolean; send: (b: unknown) => void }) {
   const inv = p.invest!;
   const order = inv.order;
@@ -220,8 +253,10 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
             </div>
           </div>
           {p.mustMove && <p className="issues" style={{ margin: 0 }}>The crew wrecked this cart: it must move to another district this week.</p>}
+          <BakeGridPicker grid={view.bake.carts[order.carts]} names={view.bake.qualityNames} quality={order.tracks.quality} production={order.tracks.production} busy={busy} onPick={(quality, production) => set({ tracks: { ...order.tracks, quality, production } })} />
           <div className="stack" style={{ gap: 6 }}>
-            {TRACKS.map((t) => {
+            <div className="tb-card-sub">Upgrades</div>
+            {UPGRADES.map((t) => {
               const now = p.tracks[t.id];
               const want = order.tracks[t.id];
               return (
@@ -241,8 +276,8 @@ function InvestPanel({ p, view, busy, send }: { p: TablePlayer; view: TableView;
               );
             })}
             <span className="hint">
-              Each +1 costs {dest?.levelCostGp ?? 10} gp in {dest?.name ?? "this district"}. Lowering a track gives nothing back.
-              {p.freeLevels > 0 && ` ${p.freeLevels} free +1 from a natural 20.`}
+              Each +1 costs {dest?.levelCostGp ?? 10} gp in {dest?.name ?? "this district"} and lasts. Lowering one gives nothing back.
+              {p.freeLevels > 0 && ` ${p.freeLevels} free +1 (natural 20 or a won fight).`}
             </span>
           </div>
           <div className="tb-cost">
@@ -370,7 +405,7 @@ function Card({ c }: { c: PaydayCard }) {
         </ul>
       )}
       <p className="small secondary" style={{ margin: 0 }}>
-        Takings {c.money.takingsGp} gp, running costs {c.money.costsGp} gp: {c.money.profitGp >= 0 ? "a profit" : "a loss"} of {Math.abs(c.money.profitGp)} gp.
+        Baked {c.money.bake} (prepaid {c.money.bakeGp} gp). Takings {c.money.takingsGp} gp; the week really cost {c.money.costsGp} gp: {c.money.profitGp >= 0 ? "a profit" : "a loss"} of {Math.abs(c.money.profitGp)} gp.
         {c.money.oneOffs.length > 0 && ` Includes ${c.money.oneOffs.map((o) => `${o.text} (${o.amountGp > 0 ? "+" : ""}${o.amountGp} gp)`).join("; ")}.`}
       </p>
       {c.turnedAway && <p className="small" style={{ margin: 0 }}>{c.turnedAway}</p>}

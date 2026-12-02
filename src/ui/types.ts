@@ -8,7 +8,7 @@ export type { EditionContent } from "../views/edition";
 export type { CalendarGuide } from "../views/calendar-guide";
 export type { Driver, EventRecord, WeekRecord, HiddenVar } from "../engine/types";
 
-export type { TableDistrict, TablePlayer, TableView } from "../boardgame/view";
+export type { BakeGrid, TableDistrict, TablePlayer, TableView } from "../boardgame/view";
 export type { Answer, CardLine, InvestOrder, PaydayCard, Prompt, RollResult, Standing, TimelineCard } from "../boardgame/model";
 export type { Track, TrackLevels } from "../world/boardgame";
 

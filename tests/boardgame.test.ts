@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answer,
+  bakeBillGp,
   bankGpOf,
   BoardGameError,
   checkInvest,
@@ -35,8 +36,11 @@ const three = () =>
   });
 const bank = (g: BoardGameFile, i: number) => bankGpOf(restore(g.players[i]!.snapshot).business.cashCp);
 
-/** Run the current week, answering every card (troubles are paid, offers take the first option), then payday. */
-function playRound(g: BoardGameFile, orders: Record<number, Partial<InvestOrder>> = {}): BoardGameFile {
+/**
+ * Run the current week, answering every card (troubles are paid, offers take the first
+ * option), then payday. `paid` gets the coins each player handed over at Invest.
+ */
+function playRound(g: BoardGameFile, orders: Record<number, Partial<InvestOrder>> = {}, paid: number[] = []): BoardGameFile {
   g.players.forEach((p, i) => {
     if (p.board.out) return;
     if (p.board.showdown) g = setShowdown(g, p.id, "won", NOW);
@@ -44,6 +48,7 @@ function playRound(g: BoardGameFile, orders: Record<number, Partial<InvestOrder>
     const order = { district: cur.district, tracks: { ...cur.tracks }, carts: cur.carts, ...orders[i] };
     if (!checkInvest(board, g.players[i]!, order).errors.length) g = setInvest(board, g, p.id, order, NOW);
   });
+  g.players.forEach((p, i) => (paid[i] = p.board.out ? 0 : checkInvest(board, p).costGp));
   g = startWeek(board, g, NOW);
   for (const p of g.players) {
     for (let i = 0; i < 20; i++) {
@@ -72,21 +77,37 @@ describe("board game setup", () => {
 });
 
 describe("investing", () => {
-  it("prices +1s, moves and the second cart", () => {
+  it("charges coins for upgrades, moves and carts, and the week's bake up front", () => {
     const g = three();
-    const p = g.players[0]!;
-    const tracks = { ...p.board.tracks, advertising: 1, production: 1 };
-    expect(checkInvest(board, p, { district: "commons", tracks, carts: 1 }).costGp).toBe(2 * board.levelCostGp.standard);
-    expect(checkInvest(board, p, { district: "commons", tracks: p.board.tracks, carts: 2 }).costGp).toBe(board.secondCartGp);
-    const move = checkInvest(board, p, { district: "scholarium", tracks, carts: 1 });
-    expect(move.costGp).toBe(board.moveFeeGp + board.districts.scholarium!.entryGp + 2 * board.levelCostGp.standard);
+    const p = g.players[0]!; // the Commons: no rent
+    const plain = checkInvest(board, p);
+    expect([plain.spendGp, plain.bakeGp, plain.costGp]).toEqual([0, bakeBillGp(board, 0, 0, 1), bakeBillGp(board, 0, 0, 1)]);
+    // Quality and Production cost nothing to change: only the bake grows.
+    const fancy = checkInvest(board, p, { district: "commons", tracks: { ...p.board.tracks, quality: 2, production: 1 }, carts: 1 });
+    expect([fancy.spendGp, fancy.bakeGp]).toEqual([0, bakeBillGp(board, 2, 1, 1)]);
+    const ads = checkInvest(board, p, { district: "commons", tracks: { ...p.board.tracks, advertising: 1, protection: 1 }, carts: 1 });
+    expect(ads.spendGp).toBe(2 * board.levelCostGp.standard);
+    const two = checkInvest(board, p, { district: "commons", tracks: p.board.tracks, carts: 2 });
+    expect([two.spendGp, two.bakeGp]).toEqual([board.secondCartGp, bakeBillGp(board, 0, 0, 2)]);
+    const move = checkInvest(board, p, { district: "scholarium", tracks: p.board.tracks, carts: 1 });
+    expect(move.spendGp).toBe(board.moveFeeGp + board.districts.scholarium!.entryGp);
   });
 
-  it("charges gold districts more per +1 and refuses orders over the bank", () => {
-    const g = three();
-    const p = g.players[1]!; // High March is a gold district
-    const one = checkInvest(board, p, { district: "high-march", tracks: { ...p.board.tracks, quality: 1 }, carts: 1 });
-    expect(one.costGp).toBe(board.levelCostGp.gold);
+  it("prices the bake grid in whole 10 gp coins, dearer for more and better pies", () => {
+    for (const carts of [1, 2] as const)
+      for (let q = 0; q <= board.maxLevel; q++)
+        for (let pr = 0; pr <= board.maxLevel; pr++) {
+          const gp = bakeBillGp(board, q, pr, carts);
+          expect(gp % 10).toBe(0);
+          if (q > 0) expect(gp).toBeGreaterThanOrEqual(bakeBillGp(board, q - 1, pr, carts));
+          if (pr > 0) expect(gp).toBeGreaterThanOrEqual(bakeBillGp(board, q, pr - 1, carts));
+        }
+  });
+
+  it("charges gold districts more per +1, adds the pitch rent, and refuses orders over the bank", () => {
+    const p = three().players[1]!; // High March: a gold district with pitch rent
+    const one = checkInvest(board, p, { district: "high-march", tracks: { ...p.board.tracks, advertising: 1 }, carts: 1 });
+    expect(one.spendGp).toBe(board.levelCostGp.gold + board.districts["high-march"]!.rentGp);
     const all = checkInvest(board, p, { district: "crown-ward", tracks: { protection: 3, advertising: 3, quality: 3, production: 3 }, carts: 2 });
     expect(all.errors.some((e) => e.includes("bank only holds"))).toBe(true);
   });
@@ -101,12 +122,13 @@ describe("investing", () => {
 });
 
 describe("a full game", () => {
-  it("plays 8 weeks; each card's Collect/Pay matches the change in the bank", () => {
+  it("plays 8 weeks; coins paid at Invest plus each card's Collect/Pay match the bank", () => {
     let g = three();
     for (let w = 1; w <= board.weeks; w++) {
       const before = g.players.map((_, i) => bank(g, i));
-      const invest: Record<number, Partial<InvestOrder>> = w === 1 ? { 0: { tracks: { protection: 0, advertising: 1, quality: 0, production: 1 } } } : {};
-      g = playRound(g, invest);
+      const invest: Record<number, Partial<InvestOrder>> = w === 1 ? { 0: { tracks: { protection: 0, advertising: 1, quality: 0, production: 1 } }, 1: { tracks: { protection: 0, advertising: 0, quality: 3, production: 0 } } } : {};
+      const paid: number[] = [];
+      g = playRound(g, invest, paid);
       const round = g.rounds[g.rounds.length - 1]!;
       expect(round.week).toBe(w);
       for (const card of round.cards) {
@@ -114,7 +136,8 @@ describe("a full game", () => {
         const money = card.lines.find((l) => l.kind === "collect" || l.kind === "pay");
         if (!money || (money.kind !== "collect" && money.kind !== "pay")) throw new Error("card has no money line");
         expect(money.bankGp).toBe(bank(g, i));
-        const spent = w === 1 && i === 0 ? 2 * board.levelCostGp.standard : 0;
+        const spent = paid[i]!;
+        expect(card.money.bakeGp).toBeGreaterThan(0);
         const loan = card.lines.some((l) => l.kind === "loan") ? board.loan.amountGp : 0;
         const delta = money.kind === "collect" ? money.amountGp : -money.amountGp;
         if (!card.lines.some((l) => l.kind === "out")) expect(before[i]! - spent + delta + loan).toBe(bank(g, i));

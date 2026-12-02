@@ -120,7 +120,8 @@ export interface PaydayCard {
   district: string;
   /** What happened, from the simulation's weekly report (basis = why, for the DM). */
   story: { text: string; basis: string }[];
-  money: { takingsGp: number; costsGp: number; profitGp: number; oneOffs: { text: string; amountGp: number }[] };
+  /** costsGp: what the week really cost (the bake and everything else); bakeGp: what the player prepaid at Invest. */
+  money: { takingsGp: number; costsGp: number; profitGp: number; bakeGp: number; bake: string; oneOffs: { text: string; amountGp: number }[] };
   turnedAway: string | null;
   lines: CardLine[];
   stillActive: string[];
@@ -174,6 +175,25 @@ function districtOf(board: BoardConfig, id: string): BoardDistrict {
 }
 
 export const levelCostGp = (board: BoardConfig, district: string) => (districtOf(board, district).gold ? board.levelCostGp.gold : board.levelCostGp.standard);
+
+/** Upgrades bought with coins. Quality and Production are the week's bake instead. */
+export const UPGRADE_TRACKS = ["protection", "advertising"] as const satisfies readonly Track[];
+
+/** Pies baked a week for a Production level and cart count. */
+export const bakePies = (board: BoardConfig, production: number, carts: 1 | 2) => board.levels.production[production]! + (carts === 2 ? board.secondCartProduction : 0);
+
+/** The week's bake bill from the grid: pies × ingredient cost + overhead, rounded up to a 10 gp coin. */
+export function bakeBillGp(board: BoardConfig, quality: number, production: number, carts: 1 | 2): number {
+  const ingredients = (bakePies(board, production, carts) * board.bake.ingredientCp[quality]!) / GP;
+  const overhead = carts === 2 ? board.bake.overheadGp.twoCarts : board.bake.overheadGp.oneCart;
+  return Math.ceil((ingredients + overhead) / 10) * 10;
+}
+
+export const bakeLabel = (board: BoardConfig, o: Pick<InvestOrder, "tracks" | "carts">) =>
+  `${bakePies(board, o.tracks.production, o.carts)} ${board.levels.qualityNames[o.tracks.quality]} pies`;
+
+/** The cheapest bake a one-cart player can make: below this at payday, the Guild loan (then out). */
+export const minimumBakeGp = (board: BoardConfig) => bakeBillGp(board, 0, 0, 1);
 
 export function starsFor(board: BoardConfig, reputation: number): number {
   return 1 + board.starThresholds.filter((t) => reputation >= t).length;
@@ -348,7 +368,12 @@ export function createGame(world: WorldDefinition, board: BoardConfig, o: { play
 
 export interface InvestCheck {
   order: InvestOrder;
+  /** Coins the player hands over at Invest: upgrades, moves and carts, plus the bake. */
   costGp: number;
+  /** The bake bill (prepaid: the simulation charges the real costs during the week). */
+  bakeGp: number;
+  /** Upgrades, moves and carts: taken out of the business at the start of the week. */
+  spendGp: number;
   bankGp: number;
   bankAfterGp: number;
   items: { text: string; gp: number }[];
@@ -371,22 +396,33 @@ export function checkInvest(board: BoardConfig, p: PlayerRecord, order: InvestOr
     items.push({ text: `Move to ${order.district} (${board.moveFeeGp} gp) + entry fee`, gp: board.moveFeeGp + districtOf(board, order.district).entryGp });
   }
   if (order.carts === 2 && p.board.carts === 1) items.push({ text: "Second cart", gp: board.secondCartGp });
-  let bought = 0;
+  let valid = true;
   for (const t of TRACKS) {
     const lvl = order.tracks[t];
-    if (!Number.isInteger(lvl) || lvl < 0 || lvl > board.maxLevel) errors.push(`${TRACK_LABEL[t]} must be between 0 and +${board.maxLevel}.`);
-    bought += Math.max(0, lvl - p.board.tracks[t]);
+    if (!Number.isInteger(lvl) || lvl < 0 || lvl > board.maxLevel) {
+      errors.push(`${TRACK_LABEL[t]} must be between 0 and +${board.maxLevel}.`);
+      valid = false;
+    }
   }
+  const bought = UPGRADE_TRACKS.reduce((a, t) => a + Math.max(0, order.tracks[t] - p.board.tracks[t]), 0);
   const free = Math.min(bought, p.board.freeLevels);
   if (bought > 0 && board.districts[order.district]) {
     const each = levelCostGp(board, order.district);
-    if (bought - free > 0) items.push({ text: `${bought - free} × +1 on tracks at ${each} gp`, gp: (bought - free) * each });
-    if (free > 0) items.push({ text: `${free} free +1 (natural 20)`, gp: 0 });
+    const what = UPGRADE_TRACKS.filter((t) => order.tracks[t] > p.board.tracks[t])
+      .map((t) => `+${order.tracks[t] - p.board.tracks[t]} ${TRACK_LABEL[t]}`)
+      .join(", ");
+    if (bought - free > 0) items.push({ text: `${what}${free > 0 ? ` (${bought - free} paid)` : ""} at ${each} gp each`, gp: (bought - free) * each });
+    if (free > 0) items.push({ text: `${free} free +1 (natural 20 or a won fight)`, gp: 0 });
   }
-  const costGp = items.reduce((a, i) => a + i.gp, 0);
-  if (costGp > bankGp) errors.push(`That costs ${costGp} gp, but the bank only holds ${bankGp} gp.`);
+  const rentGp = board.districts[order.district]?.rentGp ?? 0;
+  if (rentGp > 0) items.push({ text: `Pitch rent in ${order.district} this week`, gp: rentGp });
+  const spendGp = items.reduce((a, i) => a + i.gp, 0);
+  const bakeGp = valid ? bakeBillGp(board, order.tracks.quality, order.tracks.production, order.carts) : 0;
+  if (valid) items.push({ text: `This week's bake: ${bakeLabel(board, order)}`, gp: bakeGp });
+  const costGp = spendGp + bakeGp;
+  if (costGp > bankGp) errors.push(`That costs ${costGp} gp, but the bank only holds ${bankGp} gp. Bake fewer or plainer pies.`);
   if (p.board.showdown) errors.push("Record the fight with the crew first.");
-  return { order, costGp, bankGp, bankAfterGp: bankGp - costGp, items, errors };
+  return { order, costGp, bakeGp, spendGp, bankGp, bankAfterGp: bankGp - costGp, items, errors };
 }
 
 export function setInvest(board: BoardConfig, g: BoardGameFile, playerId: string, order: InvestOrder, now: string): BoardGameFile {
@@ -458,7 +494,12 @@ function weekInterventions(world: WorldDefinition, board: BoardConfig, g: BoardG
     effects.push({ kind: "plan", patch: boardPatch(world, board, order), note: "Board game: tracks, district and carts for the week" });
     if (order.district !== p.board.district) effects.push(...arrivalEffects(board, order.district));
   }
-  if (check.costGp > 0) effects.push({ kind: "account", action: "withdraw", amountCp: check.costGp * GP, note: `Board game: ${check.items.map((i) => i.text).join(", ")}` });
+  // Only upgrades, moves and carts leave the business here. The bake money stays in: the
+  // simulation spends it on the week's real costs, and payday hands back what's left.
+  if (check.spendGp > 0) {
+    const bought = check.items.filter((i) => i.gp > 0 && !i.text.startsWith("This week's bake"));
+    effects.push({ kind: "account", action: "withdraw", amountCp: check.spendGp * GP, note: `Board game: ${bought.map((i) => i.text).join(", ")}` });
+  }
   if (effects.length) out.push({ day, authority: "players", refId: `${tag}-invest`, description: "Board game: the players invested", effects });
   const push = board.levels.advertisingVisibility[order.tracks.advertising] ?? 0;
   if (push > 0) {
@@ -648,7 +689,7 @@ function turnedAwayLine(state: WorldState, weekStart: number): string | null {
   return `About ${total} customers went home without a pie: ${why}.`;
 }
 
-function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, p: PlayerRecord, week: PlayerWeek, nextBoard: PlayerBoard, investCostGp: number, extraLines: CardLine[]): PaydayCard {
+function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile, p: PlayerRecord, week: PlayerWeek, nextBoard: PlayerBoard, invest: InvestCheck, extraLines: CardLine[]): PaydayCard {
   const s1 = week.result.state;
   const from = weekStartDay(g, g.week);
   const to = weekEndDay(g, g.week);
@@ -662,7 +703,8 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
     .filter((e) => e.kind === "one-off" && e.day >= from && e.day <= to)
     .map((e) => ({ text: e.description, amountGp: Math.round(e.amountCp / GP) }))
     .filter((e) => e.amountGp !== 0);
-  const bankBefore = bankGpOf(week.start.business.cashCp) - investCostGp;
+  // Coins on the table after Invest (upgrades and the prepaid bake already handed over).
+  const bankBefore = bankGpOf(week.start.business.cashCp) - invest.costGp;
   const bankAfter = bankGpOf(s1.business.cashCp);
   const delta = bankAfter - bankBefore;
   const loose = Math.max(0, Math.floor(s1.business.cashCp / GP) - bankAfter);
@@ -677,7 +719,7 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
   for (const c of nextBoard.timeline) {
     if (p.board.timeline.some((x) => x.id === c.id)) continue;
     const where = c.week === null ? "the Until further notice box, face up" : c.faceUp ? `the week ${c.week} slot, face up` : `the week ${c.week} slot, face down`;
-    lines.push({ kind: "place", text: `Place a ${c.category.toUpperCase()} card “${c.label}” in ${where}.` });
+    lines.push({ kind: "place", text: `Place ${/^[aeiou]/i.test(c.category) ? "an" : "a"} ${c.category.toUpperCase()} card “${c.label}” in ${where}.` });
   }
   lines.push(...extraLines.filter((l) => l.kind === "strike" || l.kind === "initiative"));
   if (nextBoard.stars !== p.board.stars) lines.push({ kind: "reputation", text: `Reputation: move to ${"★".repeat(nextBoard.stars)}${"☆".repeat(5 - nextBoard.stars)}.` });
@@ -688,7 +730,7 @@ function buildCard(world: WorldDefinition, board: BoardConfig, g: BoardGameFile,
     week: g.week,
     district: world.neighborhoods[orderOf(p).district]?.name ?? orderOf(p).district,
     story,
-    money: { takingsGp: gp(record?.revenueCp ?? 0), costsGp: gp(record?.costsCp ?? 0), profitGp: gp(record?.profitCp ?? 0), oneOffs },
+    money: { takingsGp: gp(record?.revenueCp ?? 0), costsGp: gp(record?.costsCp ?? 0), profitGp: gp(record?.profitCp ?? 0), bakeGp: invest.bakeGp, bake: bakeLabel(board, invest.order), oneOffs },
     turnedAway: turnedAwayLine(s1, from),
     lines,
     stillActive: nextBoard.timeline.filter((c) => c.faceUp).map((c) => `${c.label} (${c.week === null ? "until further notice" : `to week ${c.week}`})`),
@@ -719,7 +761,7 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
       tracks: { ...order.tracks },
       carts: order.carts,
       strikes: { ...p.board.strikes },
-      freeLevels: Math.max(0, p.board.freeLevels - Math.max(0, TRACKS.reduce((a, t) => a + Math.max(0, order.tracks[t] - p.board.tracks[t]), 0))),
+      freeLevels: Math.max(0, p.board.freeLevels - UPGRADE_TRACKS.reduce((a, t) => a + Math.max(0, order.tracks[t] - p.board.tracks[t]), 0)),
       mustMove: false,
       timeline: p.board.timeline.map((c) => ({ ...c })),
     };
@@ -730,7 +772,7 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
       const rule = board.trouble.find((t) => t.eventId === pr.eventId);
       if (a.result === "nat20") {
         next.freeLevels += 1;
-        extra.push({ kind: "strike", text: `Natural 20! Take a free +1 for any track at the next Invest.` });
+        extra.push({ kind: "strike", text: `Natural 20! Take a free +1 on Protection or Advertising at the next Invest.` });
       }
       if (a.result === "failed" && rule && outcomeOf(rule, "failed").strike) {
         const n = (next.strikes[order.district] ?? 0) + 1;
@@ -755,20 +797,22 @@ export function payday(world: WorldDefinition, board: BoardConfig, g: BoardGameF
       const endWeek = l.untilDay === null ? null : weekOfDay(g, l.untilDay);
       next.timeline.push({ id: `${l.id}@w${g.week}`, category: categoryFor(board, l.id), label: l.label, week: endWeek !== null && endWeek <= g.weeks ? endWeek : null, faceUp: true, sourceId: l.id });
     }
-    // Money trouble: the guild loan, then out.
-    if (bankGpOf(state.business.cashCp) < 0) {
+    // Money trouble: a player who can't pay for next week's smallest bake (and the pitch rent) takes the guild
+    // loan; if that still isn't enough, they're out. (After the last week, only debt counts.)
+    const floorGp = g.week < g.weeks ? minimumBakeGp(board) + (board.districts[order.district]?.rentGp ?? 0) : 0;
+    if (bankGpOf(state.business.cashCp) < floorGp) {
       if (!next.loanTaken) {
         state = applyIntervention(bw, state, { authority: "players", description: "Board game: the guild loan", refId: `board-loan-${p.id}`, effects: [{ kind: "account", action: "deposit", amountCp: board.loan.amountGp * GP, note: "Guild loan (board game)" }] }).state;
         next.loanTaken = true;
         extra.push({ kind: "loan", text: `Take the Guild loan: ${board.loan.amountGp} gp now, ${board.loan.repayGp} gp back at the end of the game.` });
       }
-      if (bankGpOf(state.business.cashCp) < 0) {
+      if (bankGpOf(state.business.cashCp) < floorGp) {
         next.out = true;
         extra.push({ kind: "out", text: "Your cart is sold to pay the debts. You're out of the game: cheer on the others!" });
       }
     }
     next.stars = starsFor(board, state.business.hidden.reputation);
-    const card = buildCard(bw, board, g, p, { ...w, result: { ...w.result, state } }, next, invest.costGp, extra);
+    const card = buildCard(bw, board, g, p, { ...w, result: { ...w.result, state } }, next, invest, extra);
     cards.push(card);
     // Carry forward only what still lies ahead.
     const open = new Set(state.pending.map((d) => d.id));

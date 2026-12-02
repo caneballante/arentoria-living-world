@@ -1,6 +1,8 @@
 /**
  * PROVISIONAL rules for the pie cart board game (Jon's design, 1 Dec 2026): three players,
- * eight weeks, four tracks bought with 10 gp coins, a district map, pay-or-roll trouble.
+ * eight weeks, a district map, pay-or-roll trouble. Each week players pay up front for the
+ * pies they bake (how many, how good: the bake grid) and buy Protection and Advertising
+ * upgrades with 10 gp coins; at payday they collect their takings.
  *
  * The board game is a layer over the simulation. Tracks become a business plan, every
  * week is a real simulated week, and the simulation's own decisions become pay-or-roll
@@ -10,6 +12,7 @@
 import type { BusinessPlanInput } from "../engine/plan";
 import { provisional, type Provenance } from "../engine/provenance";
 import type { BusinessStage, Effect, PendingDecision, WorldState } from "../engine/types";
+import { assumptions } from "./assumptions";
 
 export const TRACKS = ["protection", "advertising", "quality", "production"] as const;
 export type Track = (typeof TRACKS)[number];
@@ -25,6 +28,8 @@ export interface BoardDistrict {
   danger: number;
   law: number;
   entryGp: number;
+  /** Pitch rent paid every week at Invest (the posh districts only). */
+  rentGp: number;
   /** Gold districts charge more for each +1 on a track. */
   gold: boolean;
   /** How the player's "cart" trades here: a street cart, or delivery rounds where carts barely sell. */
@@ -77,7 +82,11 @@ export interface BoardConfig {
   districts: Record<string, BoardDistrict>;
   /** What each track level (0–3) means in the business plan. */
   levels: {
+    /** Simulation quality tier for each Quality level. */
     quality: number[];
+    /** What the players call each Quality level. */
+    qualityNames: string[];
+    /** Pies a week for each Production level (one cart). */
     production: number[];
     /** At this Production level the chefs are pushed past steady work. */
     pushedFrom: number;
@@ -91,6 +100,14 @@ export interface BoardConfig {
   };
   /** A second cart bakes this much more at every Production level. */
   secondCartProduction: number;
+  /**
+   * The bake grid: Quality and Production are this week's bake, paid for up front at
+   * Invest (no upgrade coins). Price = pies × ingredient cost per pie + overhead, rounded
+   * up to a 10 gp coin. The overhead folds in rent, wages, fuel, permits and upkeep. The
+   * simulation charges the real costs during the week, and payday hands back whatever
+   * the bake money didn't need, so the grid only has to be close.
+   */
+  bake: { ingredientCp: number[]; overheadGp: { oneCart: number; twoCarts: number } };
   staff: { vendor: string; secondVendor: string; runner: string; secondRunner: string; guard: string };
   /**
    * What the street already knows when a cart arrives in a district (at the start and
@@ -117,14 +134,14 @@ const P = provisional("Board game rules, 1 Dec 2026: first guesses to tune after
 // The map's pips follow each district's simulated numbers (customers, fair price, crime,
 // enforcement), rounded to 0–3 so players can read them across the table.
 const districts: BoardDistrict[] = [
-  { id: "crown-ward", crowd: 1, wealth: 3, danger: 1, law: 3, entryGp: 80, gold: true, outlet: "delivery", tagline: "Officials and great houses. Trade by delivery round: rich orders, strict rules." },
-  { id: "high-march", crowd: 1, wealth: 3, danger: 1, law: 2, entryGp: 110, gold: true, outlet: "delivery", tagline: "Few street buyers: trade by delivery round. They pay well for quality." },
-  { id: "grand-market", crowd: 3, wealth: 2, danger: 2, law: 3, entryGp: 40, gold: false, outlet: "cart", tagline: "The biggest crowds in the city. The Guild and the Watch are everywhere." },
-  { id: "scholarium", crowd: 2, wealth: 1, danger: 1, law: 2, entryGp: 30, gold: false, outlet: "cart", tagline: "Students count every copper but come back daily." },
-  { id: "commons", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, gold: false, outlet: "cart", tagline: "Crowded and hungry. Tight purses, lots of cheap rivals." },
-  { id: "stoneback", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, gold: false, outlet: "cart", tagline: "Workshop crews buy at the yard gates. Few rivals." },
-  { id: "outer-ward", crowd: 2, wealth: 1, danger: 3, law: 1, entryGp: 20, gold: false, outlet: "cart", tagline: "Homes and lodgings. A familiar seller does steady trade." },
-  { id: "shades", crowd: 2, wealth: 1, danger: 3, law: 0, entryGp: 10, gold: false, outlet: "cart", tagline: "Many people, little money. Regulars stay loyal; crews everywhere." },
+  { id: "crown-ward", crowd: 1, wealth: 3, danger: 1, law: 3, entryGp: 80, rentGp: 10, gold: true, outlet: "delivery", tagline: "Officials and great houses. Trade by delivery round: rich orders, strict rules." },
+  { id: "high-march", crowd: 1, wealth: 3, danger: 1, law: 2, entryGp: 60, rentGp: 40, gold: true, outlet: "delivery", tagline: "Few street buyers: trade by delivery round. They pay well for quality." },
+  { id: "grand-market", crowd: 3, wealth: 2, danger: 2, law: 3, entryGp: 40, rentGp: 0, gold: false, outlet: "cart", tagline: "The biggest crowds in the city. The Guild and the Watch are everywhere." },
+  { id: "scholarium", crowd: 2, wealth: 1, danger: 1, law: 2, entryGp: 30, rentGp: 0, gold: false, outlet: "cart", tagline: "Students count every copper but come back daily." },
+  { id: "commons", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, rentGp: 0, gold: false, outlet: "cart", tagline: "Crowded and hungry. Tight purses, lots of cheap rivals." },
+  { id: "stoneback", crowd: 2, wealth: 1, danger: 2, law: 1, entryGp: 20, rentGp: 0, gold: false, outlet: "cart", tagline: "Workshop crews buy at the yard gates. Few rivals." },
+  { id: "outer-ward", crowd: 2, wealth: 1, danger: 3, law: 1, entryGp: 20, rentGp: 0, gold: false, outlet: "cart", tagline: "Homes and lodgings. A familiar seller does steady trade." },
+  { id: "shades", crowd: 2, wealth: 1, danger: 3, law: 0, entryGp: 10, rentGp: 0, gold: false, outlet: "cart", tagline: "Many people, little money. Regulars stay loyal; crews everywhere." },
 ];
 
 const calmCrew = (days: number): Effect[] => [
@@ -136,6 +153,8 @@ const calmCrew = (days: number): Effect[] => [
 /** The fine in an option's own effects (for refunds when the inspector is talked round). */
 const fineIn = (p: PendingDecision, optionId: string) =>
   p.options.find((o) => o.id === optionId)?.effects.reduce((a, e) => (e.kind === "cash" && e.amountCp < 0 ? a - e.amountCp : a), 0) ?? 0;
+
+const QUALITY_TIERS = [2, 3, 4, 5];
 
 export const boardGame: BoardConfig = {
   provenance: P,
@@ -151,7 +170,8 @@ export const boardGame: BoardConfig = {
   dc: { base: 10, perStat: 2, perLevel: 2, min: 2, max: 20 },
   districts: Object.fromEntries(districts.map((d) => [d.id, d])),
   levels: {
-    quality: [2, 3, 4, 5],
+    quality: QUALITY_TIERS,
+    qualityNames: ["Plain", "Good", "Fine", "Exquisite"],
     production: [300, 450, 600, 750],
     pushedFrom: 3,
     advertisingVisibility: [0, 4, 7, 10],
@@ -163,6 +183,9 @@ export const boardGame: BoardConfig = {
     ],
   },
   secondCartProduction: 240,
+  // Measured Dec 2026: rent, wages, fuel, permits and upkeep come to 7–12 gp a week per cart
+  // in every district; a second cart adds a seller, its upkeep and more fuel.
+  bake: { ingredientCp: QUALITY_TIERS.map((t) => assumptions.qualityTiers.find((q) => q.tier === t)!.ingredientCostCp), overheadGp: { oneCart: 10, twoCarts: 13 } },
   staff: { vendor: "pell-marrow", secondVendor: "wenna-thistle", runner: "ilsa-varn", secondRunner: "dob-hennick", guard: "tam-greaves" },
   arrival: {
     base: [{ kind: "reveal", topic: "street", text: "The street has noticed the new pie seller." }],
