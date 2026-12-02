@@ -1,0 +1,237 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pie Cart: map</title><style>
+@page { size: 22in 17in; margin: 0; }
+* { box-sizing: border-box; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
+:root { --ink: #2a1d14; --muted: #6d5d4e; --line: #3a2a1e; --soft: #cdbda4; --paper: #f6eee0; --red: #9a2f1c; --gold: #a8741a;
+  --d1: #4a7a33; --d2: #b8710b; --d3: #a3261b; --t1: #f1f6ea; --t2: #fcf3e2; --t3: #fae9e5; }
+.page { width: 22in; height: 17in; position: relative; overflow: hidden; break-after: page; }
+.page:last-child { break-after: auto; }
+.display { font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; }
+.kicker { font-size: 9pt; letter-spacing: .18em; text-transform: uppercase; color: var(--red); font-weight: 600; }
+table { border-collapse: collapse; }
+
+.map { padding: .5in .55in; background: #fffdf8; }
+.frame { position: absolute; inset: .22in; border: 3px double var(--line); border-radius: .1in; pointer-events: none; }
+.mhead { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 3px solid var(--line); padding-bottom: .12in; height: 1.45in; }
+.mhead h1 { font-size: 58pt; margin: 0; line-height: .95; font-weight: 700; letter-spacing: .01em; }
+.mhead .sub { font-size: 15pt; color: var(--muted); margin-top: .06in; }
+.mhead .kicker { font-size: 12pt; }
+.legend { display: flex; gap: .35in; font-size: 11.5pt; color: var(--muted); align-items: flex-end; max-width: 11.5in; }
+.legend > div { max-width: 3.4in; line-height: 1.3; }
+.legend .with { display: flex; align-items: center; gap: .12in; max-width: 3.6in; }
+.legend b { color: var(--ink); }
+.legend .gangb { flex: none; padding: .04in .12in; }
+.legend .gangb b { font-size: 20pt; }
+.mbody { display: grid; grid-template-columns: 14.55in 1fr; gap: .4in; margin-top: .25in; height: 14.1in; }
+.board { display: grid; grid-template-columns: .5in repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: .2in; }
+.band { border-radius: .08in; display: flex; align-items: center; justify-content: center; }
+.band span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 13pt; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #fff; }
+.band.d1 { background: var(--d1); } .band.d2 { background: var(--d2); } .band.d3 { background: var(--d3); }
+.tile { position: relative; border: 2px solid var(--line); border-radius: .12in; padding: .16in .2in; display: flex; flex-direction: column; background: #fff; }
+.tile.d1 { background: var(--t1); } .tile.d2 { background: var(--t2); } .tile.d3 { background: var(--t3); }
+.tile.gold { border: 4px double var(--gold); }
+.thead { display: flex; align-items: baseline; justify-content: space-between; gap: .1in; }
+.thead h2 { margin: 0; font-size: 27pt; line-height: 1; font-weight: 700; }
+.trade { font-size: 9pt; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.ribbon { position: absolute; top: -.13in; right: .25in; background: var(--gold); color: #fff; font-size: 8.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; padding: .03in .12in; border-radius: .05in; }
+.tag { margin: .06in 0 .1in; font-size: 11pt; font-style: italic; color: var(--muted); line-height: 1.25; min-height: .55in; }
+.stats { display: flex; align-items: center; gap: .22in; }
+.gangb { display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; border-radius: .1in; padding: .05in .16in; line-height: 1; }
+.d1 .gangb, .gangb.d1 { background: var(--d1); } .d2 .gangb, .gangb.d2 { background: var(--d2); } .d3 .gangb, .gangb.d3 { background: var(--d3); }
+.gangb small { font-size: 8.5pt; letter-spacing: .16em; text-transform: uppercase; font-weight: 700; }
+.gangb b { font-size: 27pt; }
+.pips { display: grid; gap: .05in; }
+.pips > div { display: flex; align-items: center; gap: .1in; }
+.pips small { width: .65in; font-size: 9pt; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 700; }
+.pips i { display: inline-block; width: .19in; height: .19in; border-radius: 50%; border: 2px solid var(--line); margin-right: .05in; vertical-align: middle; }
+.pips i.on { background: var(--line); }
+.fees { display: grid; grid-template-columns: repeat(3, 1fr); gap: .08in; margin-top: .14in; }
+.fees > div { background: rgba(255,255,255,.75); border: 1.3px solid var(--soft); border-radius: .07in; padding: .05in .08in; line-height: 1.1; }
+.fees small { display: block; font-size: 8pt; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 700; }
+.fees b { font-size: 16pt; }
+.fees b + small { display: inline; margin-left: .04in; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.spot { flex: 1; margin-top: .14in; border: 2px dashed var(--soft); border-radius: .1in; display: flex; align-items: flex-end; justify-content: center; padding-bottom: .06in; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .16em; color: var(--soft); font-weight: 700; }
+.tile.weeks { background: #fff; }
+.wkgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .1in; margin-top: .14in; }
+.wk { position: relative; border: 1.6px solid var(--line); border-radius: .08in; height: 1.15in; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--paper); }
+.wk b { font-size: 30pt; line-height: 1; }
+.wk small { font-size: 7.5pt; color: var(--muted); line-height: 1.15; margin-top: .04in; padding: 0 .04in; }
+.wk em { position: absolute; top: .03in; right: .07in; font-style: normal; color: var(--gold); font-size: 13pt; }
+.wk.fest { border-color: var(--gold); border-width: 2.4px; }
+.fests { margin-top: .12in; font-size: 9.5pt; line-height: 1.3; }
+.fests h4 { margin: 0 0 .03in; font-size: 9pt; text-transform: uppercase; letter-spacing: .1em; color: var(--gold); }
+.fests ul { margin: 0; padding-left: .16in; }
+.rules { display: flex; flex-direction: column; justify-content: space-between; font-size: 14pt; line-height: 1.3; }
+.panel { border: 2px solid var(--line); border-radius: .12in; padding: .12in .18in; background: #fff; }
+.panel h3 { margin: 0 0 .05in; font-size: 20pt; color: var(--red); }
+.panel ol, .panel ul { margin: 0; padding-left: .24in; }
+.panel li { margin: .02in 0; }
+.panel table { width: 100%; font-size: 12.5pt; }
+.panel td, .panel th { border: 1.3px solid var(--line); padding: .035in .07in; text-align: left; vertical-align: top; }
+.panel th { background: var(--paper); white-space: nowrap; }
+.panel tr.gang td, .panel tr.gang th { background: var(--t3); }
+.panel tr.good td, .panel tr.good th { background: #fbf3df; }
+.panel .c { text-align: center; }
+</style></head><body><section class="page map">
+  <div class="frame"></div>
+  <header class="mhead">
+    <div><div class="kicker">The city of Arentoria · 8 weeks · 940 CY</div><h1 class="display">The Pie Carts</h1><div class="sub">Three carts. One pot. Bake right, sell out, and stay out of the gangs' way.</div></div>
+    <div class="legend">
+      <div class="with"><span class="gangb d2"><b>1–6</b></span><span><b>Gang range.</b> A Street Roll this low brings a gang.</span></div>
+      <div><b>Crowd</b> ●●○ more people walking by.<br><b>Wealth</b> ●●○ deeper purses: they pay more for good pies.</div>
+      <div><b>Gold districts</b> (Crown Ward, High March): Advertising and Protection cost 20 gp a level, and rent is due every week.</div>
+    </div>
+  </header>
+  <div class="mbody">
+    <div class="board"><div class="band d1"><span>Safe streets · gang 1–3</span></div><div class="tile d1 gold">
+    <div class="thead"><h2 class="display">Crown Ward</h2><span class="trade">Delivery rounds</span></div>
+    <div class="ribbon">Gold district</div>
+    <p class="tag">Officials and great houses. Trade by delivery round: rich orders, strict rules.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–3</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class="on"></i><i class="on"></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>80 gp</b></div>
+      <div><small>Rent / week</small><b>10 gp</b></div>
+      <div><small>Ads & Prot</small><b>20 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile d1 gold">
+    <div class="thead"><h2 class="display">High March</h2><span class="trade">Delivery rounds</span></div>
+    <div class="ribbon">Gold district</div>
+    <p class="tag">Few street buyers: trade by delivery round. They pay well for quality.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–3</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class="on"></i><i class="on"></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>60 gp</b></div>
+      <div><small>Rent / week</small><b>40 gp</b></div>
+      <div><small>Ads & Prot</small><b>20 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile d1">
+    <div class="thead"><h2 class="display">Scholarium</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">Students count every copper but come back daily.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–3</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>30 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="band d2"><span>Busy streets · gang 1–6</span></div><div class="tile d2">
+    <div class="thead"><h2 class="display">Grand Market</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">The biggest crowds in the city. The Guild is everywhere.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–6</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class="on"></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>40 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile d2">
+    <div class="thead"><h2 class="display">Commons</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">Crowded and hungry. Tight purses, lots of cheap rivals.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–6</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>20 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile d2">
+    <div class="thead"><h2 class="display">Stoneback</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">Workshop crews buy at the yard gates. Few rivals.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–6</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>20 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="band d3"><span>Rough streets · gang 1–9</span></div><div class="tile d3">
+    <div class="thead"><h2 class="display">Outer Ward</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">Homes and lodgings. A familiar seller does steady trade.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–9</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>20 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile d3">
+    <div class="thead"><h2 class="display">Shades</h2><span class="trade">Street carts</span></div>
+    
+    <p class="tag">Many people, little money. Regulars stay loyal; crews everywhere.</p>
+    <div class="stats">
+      <div class="gangb"><small>Gang</small><b>1–9</b></div>
+      <div class="pips"><div><small>Crowd</small><span><i class="on"></i><i class="on"></i><i class=""></i></span></div><div><small>Wealth</small><span><i class="on"></i><i class=""></i><i class=""></i></span></div></div>
+    </div>
+    <div class="fees">
+      <div><small>Entry</small><b>10 gp</b></div>
+      <div><small>Rent / week</small><b>none</b></div>
+      <div><small>Ads & Prot</small><b>10 gp</b><small>a level</small></div>
+    </div>
+    <div class="spot">Carts and Strikes</div>
+  </div><div class="tile weeks"><div class="thead"><h2 class="display">The Weeks</h2><span class="trade">940 CY</span></div>
+    <div class="wkgrid"><div class="wk fest"><b class="display">1</b><small>12–18 Rainmoot</small><em>★</em></div><div class="wk"><b class="display">2</b><small>19–25 Rainmoot</small></div><div class="wk"><b class="display">3</b><small>26 Rainmoot – 4 Blossom</small></div><div class="wk"><b class="display">4</b><small>5–11 Blossom</small></div><div class="wk fest"><b class="display">5</b><small>12–18 Blossom</small><em>★</em></div><div class="wk fest"><b class="display">6</b><small>19–25 Blossom</small><em>★</em></div><div class="wk"><b class="display">7</b><small>26 Blossom – 4 Highsun</small></div><div class="wk fest"><b class="display">8</b><small>5–11 Highsun</small><em>★</em></div></div>
+    <div class="fests"><h4>★ Festivals bring more customers</h4><ul><li><b>Week 1:</b> Scribes' Market, Scholarium (+15% on Hearthday)</li><li><b>Week 5:</b> Festival of the Rose, High March (+25% on Restday)</li><li><b>Week 6:</b> Silken Promenade, High March (+15% on Festday)</li><li><b>Week 8:</b> Wonderwright's Day, Stoneback (+20% on Hearthday)</li></ul></div>
+  </div></div>
+    <aside class="rules">
+      <div class="panel"><h3 class="display">A week</h3><ol>
+        <li><b>Invest:</b> circle pies, quality, Advertising and Protection. Pay it all now. Settle last week's fight: take the loot, or move.</li>
+        <li><b>Street Roll:</b> everyone rolls a d20. A second Strike? Fight right now.</li>
+        <li><b>Cards:</b> the DM reads offers. For trouble, pay the coins or roll a d20 against the DC.</li>
+        <li><b>Payday:</b> collect your takings and copy your row into your log.</li>
+      </ol></div>
+      <div class="panel"><h3 class="display">Street Roll (d20)</h3><table>
+        <tr class="gang"><th>Gang range</th><td><b>Gang!</b> Roll your Protection dice.</td></tr>
+        <tr><th>Other 1–9</th><td>Ordinary week.</td></tr>
+        <tr><th>10</th><td>Weevils: next week, no Fine or Exquisite.</td></tr>
+        <tr><th>11</th><td>Short-handed: next week, at most 450 pies.</td></tr>
+        <tr><th>12–16</th><td>Ordinary. Say one line about your cart.</td></tr>
+        <tr class="good"><th>17–19</th><td>Take a Favor.</td></tr>
+        <tr class="good"><th>20</th><td>1 Renown and a Favor.</td></tr>
+      </table></div>
+      <div class="panel"><h3 class="display">Gangs and Strikes</h3><ul>
+        <li>Roll one d6 per Protection level (+1 per Favor spent). Any <b>4, 5 or 6</b> blocks.</li>
+        <li>Not blocked: pay <b>30 gp</b> and put a <b>Strike</b> by your cart.</li>
+        <li><b>2 Strikes</b> in one district: roll initiative right away. At the next Invest, <b>win:</b> take 50 gp loot, Strikes cleared; <b>lose:</b> move, with no move fee.</li>
+        <li>A fight in week 8: the loot goes straight into the pot.</li>
+      </ul></div>
+      <div class="panel"><h3 class="display">Advertising and Protection</h3><table>
+        <tr><th>Level</th><th>Advertising</th><th>Protection</th><th class="c">Cost</th></tr>
+        <tr><th class="c">+1</th><td>+50% customers</td><td>1 d6</td><td class="c">10 gp <small>(gold 20)</small></td></tr><tr><th class="c">+2</th><td>+90% customers</td><td>2 d6</td><td class="c">20 gp <small>(gold 40)</small></td></tr><tr><th class="c">+3</th><td>+120% customers</td><td>3 d6</td><td class="c">30 gp <small>(gold 60)</small></td></tr>
+      </table><p style="margin:.06in 0 0;font-size:10.5pt">This week only. Advertising pays when you can bake for the extra crowd.</p></div>
+      <div class="panel"><h3 class="display">Money</h3><ul>
+        <li>Start with <b>200 gp</b>; pay your district's entry fee.</li>
+        <li>Move: 20 gp + entry fee. Second cart: 60 gp, once.</li>
+        <li>Can't afford a bake at payday? Guild loan: <b>50 gp</b> now, 70 gp back at the end. Once.</li>
+      </ul></div>
+      <div class="panel"><h3 class="display">The pot</h3><p style="margin:0">After week 8: everyone's banks − loans − 600 gp + 10 gp per Renown, split three ways. A loss pays nothing.</p></div>
+    </aside>
+  </div>
+</section></body></html>
