@@ -22,10 +22,14 @@ export const arentoriaClimate: ClimateConfig = {
   transportDisruption: { clear: 0, cloudy: 0, rain: 0.15, storm: 0.55, snow: 0.6 },
 };
 
+// DM's decision (14 Dec 2026): ingredient and fuel prices hold steady, so a pie of each quality
+// costs the same every week and the bake grid the players see is exact. Moving prices changed
+// profits by only 1–2%. To bring the seasons and swings back: meat amplitude 0.1 / shockSd 0.006,
+// grain 0.12 / 0.005, fuel amplitude 0.25.
 export const arentoriaMarket: MarketConfig = {
-  provenance: provisional("Seasonal ingredient prices: meat cheapest at autumn slaughter, grain after harvest, fuel dearest in midwinter."),
-  meat: { amplitude: 0.1, cheapestDayOfYear: 280, shockPersistence: 0.97, shockSd: 0.006 },
-  grain: { amplitude: 0.12, cheapestDayOfYear: 240, shockPersistence: 0.97, shockSd: 0.005 },
+  provenance: provisional("Steady ingredient and fuel prices (DM's simplification, 14 Dec 2026). The seasonal model is kept, switched off."),
+  meat: { amplitude: 0, cheapestDayOfYear: 280, shockPersistence: 0.97, shockSd: 0 },
+  grain: { amplitude: 0, cheapestDayOfYear: 240, shockPersistence: 0.97, shockSd: 0 },
   meatShareOfIngredients: 0.6,
-  fuel: { amplitude: 0.25, dearestDayOfYear: 21 },
+  fuel: { amplitude: 0, dearestDayOfYear: 21 },
 };

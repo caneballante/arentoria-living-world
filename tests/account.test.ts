@@ -140,9 +140,10 @@ describe("running out of money: the players are told what it costs and what they
   it("records the suppliers' credit surcharge and late wages, and says so in the report", async () => {
     const { buildAllReports } = await import("../src/narrative/weekly-report");
     // Overdraw by about 15 gp: within the suppliers' credit, so they keep delivering, at a price.
-    const before = simulateScenario(world, { plan, seed: "short", weeks: 2, days: 10, startDay: START, sandbox: { partyTopUps: "never" } }).state;
+    // Late in the week (day 6 of week 2), so takings can't cover it before the wages are due.
+    const before = simulateScenario(world, { plan, seed: "short", weeks: 2, days: 12, startDay: START, sandbox: { partyTopUps: "never" } }).state;
     const gp = Math.ceil(before.business.cashCp / 100) + 15;
-    const short = simulateScenario(world, { plan, seed: "short", weeks: 3, startDay: START, sandbox: { partyTopUps: "never" }, interventions: [withdraw(START + 10, gp, "short")] }).state;
+    const short = simulateScenario(world, { plan, seed: "short", weeks: 3, startDay: START, sandbox: { partyTopUps: "never" }, interventions: [withdraw(START + 12, gp, "short")] }).state;
     const owing = short.weeks.filter((w) => (w.creditSurchargeCp ?? 0) > 0);
     expect(owing.length).toBeGreaterThan(0);
     expect(short.weeks.some((w) => w.wagesLate)).toBe(true);

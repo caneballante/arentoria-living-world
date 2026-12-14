@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dateFromDay, dayFromDate } from "../src/engine/calendar";
 import { mean } from "../src/engine/math";
 import type { WeatherState } from "../src/engine/types";
-import { ingredientPriceIndex, initialWeather, nextWeather } from "../src/engine/weather";
+import { fuelPriceIndex, ingredientPriceIndex, initialWeather, nextWeather } from "../src/engine/weather";
 import { world } from "./helpers";
 
 function series(seed: string, start: number, days: number): WeatherState[] {
@@ -53,10 +53,20 @@ describe("weather", () => {
     for (const w of series("snow", 0, 365 * 2)) if (w.condition === "snow") expect(w.temperatureC).toBeLessThan(world.climate.snowBelowC);
   });
 
-  it("makes meat cheapest around autumn slaughter", () => {
+  it("makes meat cheapest around autumn slaughter when seasonal prices are on", () => {
+    // Arentoria holds prices steady (the DM's simplification); the engine's seasonal model still works.
+    const seasonal = { ...world.market, meat: { ...world.market.meat, amplitude: 0.1 }, grain: { ...world.market.grain, amplitude: 0.12 } };
     const flat = { meatShock: 0, grainShock: 0 };
-    const autumn = ingredientPriceIndex(world.market, world.calendar, flat, 280);
-    const spring = ingredientPriceIndex(world.market, world.calendar, flat, 97);
+    const autumn = ingredientPriceIndex(seasonal, world.calendar, flat, 280);
+    const spring = ingredientPriceIndex(seasonal, world.calendar, flat, 97);
     expect(autumn).toBeLessThan(spring);
+  });
+
+  it("keeps Arentoria's ingredient and fuel prices steady all year", () => {
+    const flat = { meatShock: 0, grainShock: 0 };
+    for (const day of [1, 97, 180, 280, 360]) {
+      expect(ingredientPriceIndex(world.market, world.calendar, flat, day)).toBeCloseTo(1, 9);
+      expect(fuelPriceIndex(world.market, world.calendar, day)).toBeCloseTo(1, 9);
+    }
   });
 });

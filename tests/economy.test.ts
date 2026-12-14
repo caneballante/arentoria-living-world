@@ -20,13 +20,21 @@ describe("demand model", () => {
     for (let i = 1; i < d.length; i++) expect(d[i]!).toBeLessThan(d[i - 1]!);
   });
 
-  it("rises with visibility, reputation and cold weather", () => {
+  it("rises with visibility and reputation", () => {
     const base = demandAt({});
     const visible = expectedRetailDemand(world, { ...state, business: { ...state.business, hidden: { ...state.business.hidden, visibility: 80 } } }, state.plan, n.commons!, world.channels.cart, date).expected;
     const famous = expectedRetailDemand(world, { ...state, business: { ...state.business, hidden: { ...state.business.hidden, reputation: 80 } } }, state.plan, n.commons!, world.channels.cart, date).expected;
     expect(visible).toBeGreaterThan(base);
     expect(famous).toBeGreaterThan(base);
-    expect(hotFoodFactor(world, 0)).toBeGreaterThan(hotFoodFactor(world, 15));
+  });
+
+  it("lets cold weather sell hot pies only when the world turns it on", () => {
+    // The DM switched temperature off for Arentoria (14 Dec 2026); the engine still supports it.
+    expect(hotFoodFactor(world, 0)).toBe(1);
+    expect(hotFoodFactor(world, 30)).toBe(1);
+    const withCold = { ...world, assumptions: { ...world.assumptions, demand: { ...world.assumptions.demand, coldBoostPerDegree: 0.012, heatPenaltyPerDegree: 0.01 } } };
+    expect(hotFoodFactor(withCold, 0)).toBeGreaterThan(hotFoodFactor(withCold, 15));
+    expect(hotFoodFactor(withCold, 30)).toBeLessThan(hotFoodFactor(withCold, 15));
   });
 
   it("gives each neighborhood a distinct quality and price profile", () => {
@@ -94,13 +102,13 @@ describe("accounting", () => {
 });
 
 describe("seasonal effects", () => {
-  it("ingredient prices and weather vary across a season", async () => {
+  it("weather varies across a season while ingredient prices hold steady", async () => {
     // From the start of autumn into winter, whatever date the campaign itself starts on.
     const { dayFromDate } = await import("../src/engine/calendar");
     const { simulateScenario } = await import("../src/engine/simulate");
     const s = simulateScenario(world, { plan: planOf("commons-compliant"), seed: "season", weeks: 26, startDay: dayFromDate(world.calendar, 940, 9, 1) }).state;
-    const idx = s.weeks.map((w) => w.avgPriceIndex);
-    expect(Math.max(...idx) - Math.min(...idx)).toBeGreaterThan(0.05);
+    // The DM's simplification (14 Dec 2026): a pie costs the same to bake every week.
+    for (const w of s.weeks) expect(w.avgPriceIndex).toBeCloseTo(1, 6);
     const temps = s.weeks.map((w) => w.weather.avgTempC);
     expect(temps[0]! - temps[temps.length - 1]!).toBeGreaterThan(8);
     expect(s.weeks.some((w) => w.festivals.includes("Harvest Fair"))).toBe(true);

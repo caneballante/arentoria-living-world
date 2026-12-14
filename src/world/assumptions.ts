@@ -29,7 +29,8 @@ export const assumptions: EconomicAssumptions = {
     { tier: 5, label: "Exquisite", ingredientCostCp: 10 },
   ],
   fuelCostPerPieCp: 0.3,
-  packagingCostPerDeliveredPieCp: 0.3,
+  // DM's simplification (14 Dec 2026): no separate packaging charge (was 0.3 cp per delivered pie).
+  packagingCostPerDeliveredPieCp: 0,
   // Provisional: an outlet "turned customers away" when it left ≥ 8 and ≥ 15% of its demand
   // without a pie. It only counts as a true sell-out when fewer than 8 pies were left anywhere;
   // otherwise the outlet's share ran out while pies sat at another outlet.
@@ -41,7 +42,8 @@ export const assumptions: EconomicAssumptions = {
   foodCertificateCpPerWeek: 40,
   precautionsCpPerWeek: 30,
   supplierPremiumPerExtra: 0.03,
-  reserveHoldingRatePerWeek: 0.08,
+  // DM's simplification (14 Dec 2026): holding ingredient reserves costs nothing (was 0.08 a week).
+  reserveHoldingRatePerWeek: 0,
   demand: {
     awarenessFloor: 0.2,
     // Proposed: a second cart in the same district reaches half as many new customers as the first.
@@ -55,9 +57,10 @@ export const assumptions: EconomicAssumptions = {
     noiseMax: 1.4,
     priceFactorCap: 3,
     coldBoostThresholdC: 14,
-    coldBoostPerDegree: 0.012,
+    // DM's simplification (14 Dec 2026): temperature doesn't change demand (was 0.012 and 0.01).
+    coldBoostPerDegree: 0,
     heatThresholdC: 24,
-    heatPenaltyPerDegree: 0.01,
+    heatPenaltyPerDegree: 0,
     showcaseNovelty: 1.12,
     fairPriceQualitySlope: 0.3,
   },

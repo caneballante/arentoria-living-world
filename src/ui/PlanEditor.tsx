@@ -252,7 +252,7 @@ export function PlanEditor({ catalog, plan, onChange }: { catalog: Catalog; plan
           options={[
             { value: "informal", label: "Informal — no permits" },
             { value: "basic", label: "Basic — vendor permit" },
-            { value: "full", label: "Full — permit, food certificate, market tax" },
+            { value: "full", label: "Full — vendor permit and food certificate" },
           ]}
           onChange={(v) => set("compliance", v)}
         />

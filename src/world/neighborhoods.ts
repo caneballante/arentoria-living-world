@@ -6,6 +6,10 @@
  * below a 5e "modest meal" (3 sp).
  * Relative sizes, wealth and food trade are informed by the DM City Index census (v20),
  * which is reference material, not canon.
+ *
+ * DM's simplification (14 Dec 2026): no market tax anywhere. The rates were Commons 0.02,
+ * Grand Market 0.04, High March 0.03, Shades 0.01, Stoneback 0.02, Scholarium 0.02,
+ * Outer Ward 0.015, Crown Ward 0.04 (share of retail sales, full compliance only).
  */
 import { canon } from "../engine/provenance";
 import type { ChannelDef, NeighborhoodDef } from "../engine/types";
@@ -40,7 +44,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 0.95,
     permitFeeCpPerWeek: 50,
     stallFeeCpPerWeek: 60,
-    marketTaxRate: 0.02,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 8,
     rivalActorId: "hobbs-hot-pies",
     crewActorId: "ninepenny-crew",
@@ -71,7 +75,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 0.75,
     permitFeeCpPerWeek: 100,
     stallFeeCpPerWeek: 200,
-    marketTaxRate: 0.04,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 12,
     rivalActorId: "brannock-pie-hall",
     crewActorId: "saltgutter-crew",
@@ -102,7 +106,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 1.1,
     permitFeeCpPerWeek: 150,
     stallFeeCpPerWeek: 300,
-    marketTaxRate: 0.03,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 5,
     rivalActorId: "lattimer-daughters",
     crewActorId: "velvet-gloves",
@@ -133,7 +137,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 1.05,
     permitFeeCpPerWeek: 20,
     stallFeeCpPerWeek: 30,
-    marketTaxRate: 0.01,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 4,
     rivalActorId: "mother-gannets-cookshop",
     crewActorId: "lowlamp-crew",
@@ -167,7 +171,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 0.45,
     permitFeeCpPerWeek: 40,
     stallFeeCpPerWeek: 50,
-    marketTaxRate: 0.02,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 14,
     rivalActorId: "old-brasks-dinner-pails",
     crewActorId: "yard-gate-boys",
@@ -205,7 +209,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 0.6,
     permitFeeCpPerWeek: 50,
     stallFeeCpPerWeek: 70,
-    marketTaxRate: 0.02,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 6,
     rivalActorId: "inkpot-pasty-shop",
     crewActorId: "cloister-dippers",
@@ -239,7 +243,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 1.15,
     permitFeeCpPerWeek: 30,
     stallFeeCpPerWeek: 40,
-    marketTaxRate: 0.015,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 9,
     rivalActorId: "widow-harls-hand-pies",
     crewActorId: "gatehouse-gang",
@@ -271,7 +275,7 @@ export const neighborhoods: Record<string, NeighborhoodDef> = {
     restDayMultiplier: 0.35,
     permitFeeCpPerWeek: 200,
     stallFeeCpPerWeek: 300,
-    marketTaxRate: 0.04,
+    marketTaxRate: 0,
     wholesaleAccountPotential: 6,
     rivalActorId: "gilded-crust-caterers",
     crewActorId: "seal-court-fixers",

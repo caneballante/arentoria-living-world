@@ -244,10 +244,22 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
 
   // --- Weather and calendar ---
   const wet = (w.weather.conditions.rain ?? 0) + (w.weather.conditions.storm ?? 0) + (w.weather.conditions.snow ?? 0);
-  if ((w.weather.conditions.snow ?? 0) >= 2) add("weather", "neutral", `Snow on ${w.weather.conditions.snow} day(s); the streets were quiet but cold customers wanted hot food.`, `Snow cuts foot traffic (×${world.climate.footTraffic.snow}) but cold raises pie appeal. Avg ${w.weather.avgTempC}°C.`);
+  // Cold only sells pies while the world gives temperature an effect on demand.
+  const coldSells = world.assumptions.demand.coldBoostPerDegree > 0;
+  if ((w.weather.conditions.snow ?? 0) >= 2)
+    add(
+      "weather",
+      coldSells ? "neutral" : "bad",
+      coldSells
+        ? `Snow on ${w.weather.conditions.snow} day(s); the streets were quiet but cold customers wanted hot food.`
+        : `Snow on ${w.weather.conditions.snow} day(s); the streets were quiet.`,
+      coldSells
+        ? `Snow cuts foot traffic (×${world.climate.footTraffic.snow}) but cold raises pie appeal. Avg ${w.weather.avgTempC}°C.`
+        : `Snow cuts foot traffic (×${world.climate.footTraffic.snow}).`,
+    );
   else if (wet >= 3) add("weather", "bad", `A wet week — ${wet} day(s) of rain or storms. Foot traffic was thin.`, `Weather exposure by channel. Storm days ×${world.climate.footTraffic.storm} traffic.`);
   else if (wet === 0) add("weather", "good", "Dry weather all week; the streets were busy.", "No wet days.");
-  if (w.weather.avgTempC < 6) add("weather", "good", "Cold enough that hot pies practically sold themselves.", `Avg ${w.weather.avgTempC}°C boosts hot-food appeal.`);
+  if (coldSells && w.weather.avgTempC < 6) add("weather", "good", "Cold enough that hot pies practically sold themselves.", `Avg ${w.weather.avgTempC}°C boosts hot-food appeal.`);
   for (const f of w.festivals) add("weather", "good", `${f} brought crowds into the streets.`, "Festival demand multiplier (proposed calendar).", 30);
 
   // --- The business account ---
