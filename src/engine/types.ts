@@ -283,6 +283,8 @@ export interface WorldDefinition {
 
 /** A district's pips (0–3) as the players see them on the map. */
 export interface TablePips {
+  /** How many buyers (the simulation's customers × footfall). */
+  crowd: number;
   law: number;
   danger: number;
   rivals: number;
@@ -298,6 +300,8 @@ export interface TableRules {
   provenance: Provenance;
   daysPerMonth: number;
   pips: Record<string, TablePips>;
+  /** One-off cost of opening an outlet in each district (cp). Collected at the table; the simulation never charges it. */
+  setupCpPerOutlet: Record<string, number>;
   /** Monthly dues per pip of the track's stat, per outlet, by tier (cp). */
   duesCpPerPip: Record<DuesTier, number>;
   /** Trouble when the d20 shows this number or lower. */
@@ -315,6 +319,18 @@ export interface TableRules {
     great: number;
     /** Beat the DC by this much (or roll a natural 20) for a great success. */
     greatMargin: number;
+  };
+  /** What the players' district handout shows. */
+  handout: {
+    /** One line per district for the players. Never hint at the quality a district prefers. */
+    taglines: Record<string, string>;
+    /** Pies a week, one row each in the bake grid. */
+    bakeRows: number[];
+    /** The bake grid and wages assume this many suppliers and working days a week. */
+    suppliers: number;
+    workingDaysPerWeek: number;
+    /** An outlet whose channel fit is at least `good` sells well; below `poor`, it sells badly. */
+    fit: { good: number; poor: number };
   };
 }
 

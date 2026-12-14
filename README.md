@@ -39,6 +39,8 @@ The district can change later from **Orders**. That's a real move: nobody in the
 
 The numbers live in `src/world/table.ts`.
 
+**Player handout.** **Player handout** in the top bar opens a two-page sheet to print (or open `/handout`): one tile per district with its Crowd, Rivals, Danger and Law pips, usual price, outlet fees (★ sells well, ✗ sells badly), cost of opening an outlet, dues and push DC, then the bake grid, wages, the dues table, the sales push and a fill-in box for the month's orders. It is built from the world's numbers, so it stays right when you change them, and it never shows what quality a district prefers. Opening an outlet (10–80 gp by district) is collected at the table; the simulation doesn't charge it.
+
 Campaigns are saved on your computer in the project's `campaigns/` folder, which is kept out of git. Set `ARENTORIA_CAMPAIGN_DIR` to keep them somewhere else. A backup is written to `campaigns/backups/` before every publish, undo and restart. Back the folder up like any other important file. The real campaign can be started over only until its first report is published; after that you can **undo the latest report** if the players haven't seen it yet.
 
 ### Sending reports to DungeonShare

@@ -17,7 +17,7 @@ export function tableRules(world: WorldDefinition): TableRules {
 }
 
 export function districtPips(world: WorldDefinition, districtId: string): TablePips {
-  return tableRules(world).pips[districtId] ?? { law: 0, danger: 0, rivals: 0 };
+  return tableRules(world).pips[districtId] ?? { crowd: 0, law: 0, danger: 0, rivals: 0 };
 }
 
 /** Outlets the business is running (each one is another pitch to license and to protect). */

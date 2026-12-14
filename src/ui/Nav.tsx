@@ -18,6 +18,10 @@ export function Nav() {
           {l.label}
         </Link>
       ))}
+      {/* A standalone page (not part of the app's layout), so a plain link. */}
+      <a href="/handout" target="_blank" rel="noopener">
+        Player handout
+      </a>
     </nav>
   );
 }

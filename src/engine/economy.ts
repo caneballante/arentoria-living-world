@@ -217,6 +217,17 @@ export function unitIngredientCost(world: WorldDefinition, state: WorldState, pl
   );
 }
 
+/** Ingredients and fuel for one pie at steady prices, with no modifiers and the account in credit. */
+export function basePieCostCp(world: WorldDefinition, quality: number, suppliers: number): number {
+  const a = world.assumptions;
+  return qualityTierCost(world, quality) * (1 + a.supplierPremiumPerExtra * (suppliers - 1)) + a.fuelCostPerPieCp;
+}
+
+/** What one outlet costs a week in a district: its upkeep, plus the stall fee for a stall. */
+export function outletWeeklyCostCp(world: WorldDefinition, n: NeighborhoodDef, type: ChannelType): number {
+  return world.channels[type].fixedCostCpPerWeek + (type === "stall" ? n.stallFeeCpPerWeek : 0);
+}
+
 /** Assign present staff to outlets that need their role (round-robin by competence). */
 export function assignStaff(
   world: WorldDefinition,
@@ -456,8 +467,9 @@ export function weeklyFixedCosts(world: WorldDefinition, state: WorldState, avgD
   for (const c of plan.channels) {
     if (c.share <= 0) continue;
     const ch = world.channels[c.type];
+    // Upkeep and stall fee are booked separately; together they make outletWeeklyCostCp.
     add("equipment", ch.fixedCostCpPerWeek, `${ch.label} upkeep/rental`);
-    if (c.type === "stall") add("stallFees", n.stallFeeCpPerWeek, `${n.name} stall fee`);
+    add("stallFees", outletWeeklyCostCp(world, n, c.type) - ch.fixedCostCpPerWeek, `${n.name} stall fee`);
   }
   if (plan.atTheTable) {
     // Law and gangs settled at the table: the chosen dues replace permits, certificates and protection.
