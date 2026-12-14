@@ -9,7 +9,7 @@ type Hire = Plan["staff"][number];
 type Stage = Catalog["stages"][number];
 
 /** What in this plan is bigger than its business size allows (the server checks this too). */
-function stageProblems(stage: Stage, plan: Plan, catalog: Catalog): string[] {
+export function stageProblems(stage: Stage, plan: Plan, catalog: Catalog): string[] {
   const out: string[] = [];
   const label = (t: string) => (catalog.channels.find((c) => c.type === t)?.label ?? t).toLowerCase();
   if (stage.outlets) {

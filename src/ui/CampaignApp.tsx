@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { CalendarGuide } from "./CalendarGuide";
-import { PlanEditor } from "./PlanEditor";
+import { PlanEditor, stageProblems } from "./PlanEditor";
 import { ResultsView } from "./ResultsView";
 import type { BusinessPlanInput, CampaignSummary, CampaignView, Catalog } from "./types";
 
@@ -24,7 +24,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-type StartOptions = { name?: string; scenarioId: string; seed?: string; neighborhood: string; priceCp: number };
+type StartOptions = { name?: string; scenarioId: string; seed?: string; neighborhood: string; priceCp: number; stage: string };
 
 function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog: Catalog; busy: boolean; onStart: (o: StartOptions) => void; restarting?: boolean }) {
   const first = catalog.scenarios[0]!;
@@ -35,12 +35,16 @@ function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog
   const rateFor = (hood: string, quality: number) => catalog.neighborhoods.find((n) => n.id === hood)?.goingRateCp[quality] ?? scenarioPlan.priceCp;
   const [priceCp, setPriceCp] = useState(rateFor(first.plan.neighborhood, first.plan.quality));
   const [seed, setSeed] = useState("");
+  const [stageId, setStageId] = useState(first.plan.stage ?? "unrestricted");
   const real = id === "party";
+  const stage = catalog.stages.find((s) => s.id === stageId) ?? catalog.stages[0]!;
+  const tooBig = stageProblems(stage, { ...scenarioPlan, neighborhood, priceCp, stage: stageId }, catalog);
   const district = catalog.neighborhoods.find((n) => n.id === neighborhood);
   const usesCart = scenarioPlan.channels.some((c) => c.type === "cart" && c.share > 0);
   const pickScenario = (sid: string) => {
     const p = catalog.scenarios.find((s) => s.id === sid)?.plan ?? first.plan;
     setScenarioId(sid);
+    setStageId(p.stage ?? "unrestricted");
     setNeighborhood(p.neighborhood);
     setPriceCp(rateFor(p.neighborhood, p.quality));
   };
@@ -65,6 +69,19 @@ function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog
         </select>
         <span className="hint">{catalog.scenarios.find((s) => s.id === scenarioId)?.summary}</span>
       </label>
+      <label className="field">
+        <span>Business size</span>
+        <select value={stageId} onChange={(e) => setStageId(e.target.value)}>
+          {catalog.stages.map((s) => (
+            <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
+        <span className="hint">
+          {stage.description}
+          {!stage.outlets && " After starting, set the full plan under Orders and click “Use these orders” before you move the clock."}
+        </span>
+      </label>
+      {tooBig.length > 0 && <div className="warnings">This starting plan is bigger than “{stage.label}” allows: {tooBig.join(" ")} Pick a bigger size or a smaller plan.</div>}
       <div className="grid-2">
         <label className="field">
           <span>District <span className="hint">(the players' choice)</span></span>
@@ -87,7 +104,7 @@ function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog
         <input type="text" value={seed} maxLength={60} onChange={(e) => setSeed(e.target.value)} placeholder="random" />
       </label>
       <div className="row">
-        <button type="button" className="btn btn-primary" disabled={busy || (real && !name.trim())} onClick={() => onStart({ ...(real ? { name: name.trim() } : {}), scenarioId, neighborhood, priceCp, ...(seed.trim() ? { seed: seed.trim() } : {}) })}>
+        <button type="button" className="btn btn-primary" disabled={busy || (real && !name.trim()) || tooBig.length > 0} onClick={() => onStart({ ...(real ? { name: name.trim() } : {}), scenarioId, neighborhood, priceCp, stage: stageId, ...(seed.trim() ? { seed: seed.trim() } : {}) })}>
           {restarting ? (real ? "Start the real campaign over" : "Restart the test campaign") : real ? "Start the real campaign" : "Start the test campaign"}
         </button>
         <span className="small muted">Starts on {catalog.startDate}, the campaign date.</span>

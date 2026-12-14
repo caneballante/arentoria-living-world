@@ -21,9 +21,9 @@ export const stages: Record<string, BusinessStage> = {
   },
   unrestricted: {
     id: "unrestricted",
-    label: "Unrestricted (sandbox)",
-    provenance: provisional("For strategy studies only: no limits."),
-    description: "No limits. For comparing strategies in the sandbox, not for real play.",
+    label: "Unrestricted (the DM sets everything)",
+    provenance: provisional("DM's option (14 Dec 2026): no limits, for real play and for strategy studies."),
+    description: "No limits on outlets, staff or output. The DM sets the whole plan and decides which choices the players make; the rest stays behind the scenes. Also used for strategy studies in the sandbox.",
     allowPushedWorkload: true,
     allowFestivalPush: true,
   },

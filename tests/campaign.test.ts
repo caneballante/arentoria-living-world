@@ -113,6 +113,17 @@ describe("a campaign", () => {
     expect(runDraft(world, c).state.plan.name).toBe("Hot Pies & Co.");
   });
 
+  it("can start the real campaign unrestricted, with whatever plan the DM sets", () => {
+    const big = { ...planOf("starting-out"), weeklyProduction: 1200, channels: [{ type: "cart" as const, share: 0.5 }, { type: "delivery" as const, share: 0.5 }] };
+    const start = (stage: string) => createCampaign(world, { id: "party", name: "Dawnfire Pies", plan: { ...big, stage }, seed: "camp-u", startDay: START, startScenario: "starting-out", now: NOW });
+    expect(() => start("starting-out")).toThrow(CampaignError);
+    const c = start("unrestricted");
+    // The DM then sets the full plan before the clock moves, still as the starting plan.
+    const set = revisePlan(world, c, { ...big, stage: "unrestricted", neighborhood: "high-march", quality: 4, priceCp: 32 }, NOW);
+    expect(set.draft.interventions).toHaveLength(0);
+    expect(runDraft(world, set).state.plan).toMatchObject({ stage: "unrestricted", neighborhood: "high-march", weeklyProduction: 1200 });
+  });
+
   it("puts open questions in the report, with what happens if nobody answers", () => {
     let c = fresh("test", "questions");
     let r = runDraft(world, c);

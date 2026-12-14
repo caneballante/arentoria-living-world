@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { CAMPAIGN_IDS, createCampaign, summarize } from "@/campaign/model";
 import { backupCampaign, campaignIdOr404, dmOnly, errorResponse, loadCampaign, nowIso, respondView, saveCampaign, serialized, world } from "@/server/campaigns";
-import { DEFAULT_START_DAY, getScenario, scenarios } from "@/world";
+import { arentoria, DEFAULT_START_DAY, getScenario, scenarios } from "@/world";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,8 @@ const Create = z.object({
   /** The district the players chose, and the price per pie (cp). */
   neighborhood: z.string().optional(),
   priceCp: z.number().int().min(1).max(200).optional(),
+  /** Business size: "starting-out" (the guard rails) or "unrestricted" (the DM sets everything). */
+  stage: z.string().optional(),
 });
 
 /** Start the real campaign (or start it over before its first report), or (re)start the test campaign. */
@@ -39,6 +41,7 @@ export async function POST(request: Request) {
   if (id instanceof NextResponse) return id;
   const scenarioId = body.data.scenarioId ?? "starting-out";
   if (!scenarios.some((s) => s.id === scenarioId)) return NextResponse.json({ error: `Unknown starting plan "${scenarioId}".` }, { status: 400 });
+  if (body.data.stage && !arentoria.stages[body.data.stage]) return NextResponse.json({ error: `Unknown business size "${body.data.stage}".` }, { status: 400 });
   return serialized(id, async () => {
     try {
       const existing = await loadCampaign(id);
@@ -51,6 +54,7 @@ export async function POST(request: Request) {
       if (body.data.name) plan.name = body.data.name;
       if (body.data.neighborhood) plan.neighborhood = body.data.neighborhood;
       if (body.data.priceCp) plan.priceCp = body.data.priceCp;
+      if (body.data.stage) plan.stage = body.data.stage;
       const seed = body.data.seed ?? `${id}-${now.slice(0, 10)}-${Math.random().toString(36).slice(2, 7)}`;
       const c = createCampaign(world, { id, name: id === "party" ? plan.name : "Test campaign", plan, seed, startDay: DEFAULT_START_DAY, startScenario: scenarioId, now });
       await saveCampaign(c);
