@@ -2,12 +2,15 @@
  * The players' district handout is built from the world's own numbers: its pips follow the
  * simulation, its prices are what the simulation charges, and nothing hidden leaks onto it.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { weeklyFixedCosts } from "../src/engine/economy";
 import { CHANNEL_TYPES, parsePlan } from "../src/engine/plan";
 import { createInitialState } from "../src/engine/simulate";
 import type { TablePips } from "../src/engine/types";
 import { buildDistrictHandout, renderDistrictHandout } from "../src/views/handout";
+import { buildLogSheet, renderLogSheet, RESULT_COLUMNS } from "../src/views/log-sheet";
 import { planOf, run, START, world } from "./helpers";
 
 const handout = buildDistrictHandout(world);
@@ -75,16 +78,44 @@ describe("the district handout", () => {
     expect(html).not.toMatch(/sells (well|badly)/);
   });
 
-  it("prints the cards and the rules, and a Print button only when asked", () => {
-    const page = renderDistrictHandout(handout, { standalone: true, printButton: true });
+  it("prints the cards and the rules, and the app's Print button and links only when asked", () => {
+    const page = renderDistrictHandout(handout, { standalone: true, appLinks: true });
     expect(page.startsWith("<!doctype html>")).toBe(true);
     expect(page).toContain("window.print()");
+    expect(page).toContain('href="/handout/log"');
     for (const d of handout.districts) expect(page).toContain(`<h3>${d.name.replace("&", "&amp;")}</h3>`);
-    for (const h of ["Baking", "Law and gangs", "Sales push", "Each month at the table", "This month's orders"]) expect(page).toContain(h);
+    for (const h of ["Baking", "Sellers and runners", "Law and gangs", "Sales push", "Each month at the table"]) expect(page).toContain(h);
     const fragment = renderDistrictHandout(handout);
     expect(fragment.startsWith("<title>")).toBe(true);
     expect(fragment).not.toContain("window.print()");
     // The Shades has no Law pips: no law dues.
     expect(handout.districts.find((d) => d.id === "shades")).toMatchObject({ lawDuesCp: 0, setupCp: 1000 });
+  });
+});
+
+describe("the monthly log sheet", () => {
+  const sheet = buildLogSheet(world);
+  const page = renderLogSheet(sheet, { standalone: true, appLinks: true });
+
+  it("offers every choice the party makes, from the world's own lists", () => {
+    for (const d of handout.districts) expect(page).toContain(d.name);
+    for (const o of handout.outlets) expect(page).toContain(o.label);
+    for (const q of world.assumptions.qualityTiers) expect(page).toContain(q.label.replace("&", "&amp;"));
+    expect(page).toContain("trouble on a 1");
+    expect(page).toContain("trouble on 1–10");
+    expect(page).toContain("+25% customers");
+    expect(page).toContain("+1 per 5 gp");
+    expect(page).toContain("14 gp"); // the kitchen, printed in
+  });
+
+  it("logs a row a week in the order of the app's week table, and a row a month for the year", () => {
+    const rows = (cls: string) => page.slice(page.indexOf(`<table class="${cls}">`)).split("</table>")[0]!;
+    expect(rows("weeks").match(/<tr><td>\d+<\/td>/g)).toHaveLength(handout.weeksPerMonth);
+    expect(rows("year").match(/<tr><td>\d+<\/td>/g)).toHaveLength(world.calendar.months.length);
+    // Each column also names the app's own column, so the DM can read straight across.
+    expect(RESULT_COLUMNS.map((c) => c.app)).toEqual(["Produced", "Sold", "Waste", "Revenue", "Costs", "Profit", "Paid party", "Cash"]);
+    const app = readFileSync(resolve(__dirname, "../src/ui/ResultsView.tsx"), "utf8");
+    expect(app).toContain(`<th>Week</th>${RESULT_COLUMNS.map((c) => `<th>${c.app}</th>`).join("")}`);
+    expect(page).toContain('href="/handout"');
   });
 });

@@ -18,9 +18,12 @@ export function Nav() {
           {l.label}
         </Link>
       ))}
-      {/* A standalone page (not part of the app's layout), so a plain link. */}
+      {/* Standalone pages (not part of the app's layout), so plain links. */}
       <a href="/handout" target="_blank" rel="noopener">
         Player handout
+      </a>
+      <a href="/handout/log" target="_blank" rel="noopener">
+        Log sheet
       </a>
     </nav>
   );
