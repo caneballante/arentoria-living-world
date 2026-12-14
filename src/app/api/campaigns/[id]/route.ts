@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { acknowledge, advance, answer, CampaignError, markSent, publish, recordAccount, revisePlan, rewind, setPause, undoPublish, type CampaignFile } from "@/campaign/model";
+import { acknowledge, advance, answer, CampaignError, markSent, publish, recordAccount, recordRolls, removeRolls, revisePlan, rewind, setPause, undoPublish, type CampaignFile } from "@/campaign/model";
+import { CHANNEL_TYPES } from "@/engine/plan";
 import { backupCampaign, campaignIdOr404, dmOnly, errorResponse, loadCampaign, nowIso, respondView, saveCampaign, serialized, todayLabel, world } from "@/server/campaigns";
 import { dungeonShareSettings, dungeonShareStatus, sendReport, takeDownReport } from "@/server/dungeonshare";
 
@@ -22,6 +23,18 @@ export async function GET(request: Request, { params }: Ctx) {
   }
 }
 
+const TrackRoll = z.object({
+  d20: z.number().int().min(1).max(20),
+  trouble: z
+    .object({
+      costCp: z.number().int().min(0).max(100_000_000).optional(),
+      closedDays: z.number().int().min(0).max(56).optional(),
+      closed: z.enum(["business", ...CHANNEL_TYPES]).optional(),
+      note: z.string().trim().max(300),
+    })
+    .optional(),
+});
+
 const Action = z.discriminatedUnion("action", [
   z.object({ action: z.literal("advance"), days: z.number().int().min(1).max(182), untilNeeded: z.boolean().default(false) }),
   z.object({ action: z.literal("answer"), decisionId: z.string().min(1), optionId: z.string().min(1) }),
@@ -31,6 +44,23 @@ const Action = z.discriminatedUnion("action", [
     action: z.literal("account"),
     entry: z.object({ action: z.enum(["withdraw", "deposit", "relocate"]), amountCp: z.number().int().min(1).max(100_000_000).optional(), location: z.string().trim().max(120).optional(), note: z.string().trim().max(200).default("") }),
   }),
+  z.object({
+    action: z.literal("rolls"),
+    rolls: z.object({
+      law: TrackRoll.optional(),
+      gangs: TrackRoll.optional(),
+      push: z
+        .object({
+          who: z.string().trim().min(1).max(80),
+          skill: z.string().trim().max(40).default(""),
+          check: z.number().int().min(-10).max(60),
+          natural20: z.boolean().default(false),
+          spendCp: z.number().int().min(0).max(10_000_000).default(0),
+        })
+        .optional(),
+    }),
+  }),
+  z.object({ action: z.literal("remove-rolls"), refId: z.string().min(1).max(40) }),
   z.object({ action: z.literal("rewind") }),
   z.object({ action: z.literal("pause"), pause: z.enum(["never", "decisions", "decisions-and-major"]) }),
   z.object({ action: z.literal("publish"), note: z.string().max(2000).default(""), deadline: z.string().max(120).default("") }),
@@ -76,6 +106,12 @@ export async function POST(request: Request, { params }: Ctx) {
           break;
         case "account":
           next = recordAccount(world, c, a.entry, now);
+          break;
+        case "rolls":
+          next = recordRolls(world, c, a.rolls, now);
+          break;
+        case "remove-rolls":
+          next = removeRolls(c, a.refId, now);
           break;
         case "rewind":
           next = rewind(c, now);

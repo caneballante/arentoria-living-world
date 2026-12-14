@@ -8,7 +8,7 @@
  */
 
 import type { CalendarConfig, CalendarDate, Season } from "./calendar";
-import type { BusinessPlan, ChannelType, StaffRole } from "./plan";
+import type { BusinessPlan, ChannelType, DuesTier, StaffRole } from "./plan";
 import type { Provenance } from "./provenance";
 import type { Rng } from "./rng";
 
@@ -277,6 +277,45 @@ export interface WorldDefinition {
   stages: Record<string, BusinessStage>;
   /** Classified ads and notices for published reports (world flavor that points at real options). */
   notices?: (ctx: NoticeContext) => Notice[];
+  /** The DM's dice rules for law, gangs and sales pushes (used when a plan settles them at the table). */
+  tableRules?: TableRules;
+}
+
+/** A district's pips (0–3) as the players see them on the map. */
+export interface TablePips {
+  law: number;
+  danger: number;
+  rivals: number;
+}
+
+/**
+ * The DM's monthly dice rules. The business pays dues for law and gangs each month; the
+ * more it pays, the less likely trouble is on a d20. A sales push is a skill check whose
+ * success brings extra customers for a month. Consequences are ruled at the table and
+ * recorded as money or days closed.
+ */
+export interface TableRules {
+  provenance: Provenance;
+  daysPerMonth: number;
+  pips: Record<string, TablePips>;
+  /** Monthly dues per pip of the track's stat, per outlet, by tier (cp). */
+  duesCpPerPip: Record<DuesTier, number>;
+  /** Trouble when the d20 shows this number or lower. */
+  troubleOn: Record<DuesTier, number>;
+  tierLabels: Record<DuesTier, string>;
+  push: {
+    baseDc: number;
+    dcPerRivalsPip: number;
+    /** Every this many cp spent adds +1 to the check… */
+    cpPerBonus: number;
+    /** …up to this bonus. */
+    maxBonus: number;
+    /** Demand multiplier for the month on a success, and on a great success. */
+    success: number;
+    great: number;
+    /** Beat the DC by this much (or roll a natural 20) for a great success. */
+    greatMargin: number;
+  };
 }
 
 /** A newsletter-style notice in a published report. It must describe an option that really exists. */
@@ -411,6 +450,8 @@ export interface ConditionalEventDef {
   cooldownDays: number;
   /** "decision": spaced by pacing.minDaysBetweenPlayerDecisions; "adverse": damped after major events. */
   pacing?: "decision" | "adverse" | "flavor";
+  /** Part of law or gang trouble: switched off when the plan settles that at the table. */
+  settledAtTable?: "law" | "gangs";
   hazard(ctx: EventContext): { probability: number; drivers: Driver[] };
   resolve(ctx: EventContext, rng: Rng): EventOutcome;
 }
@@ -444,6 +485,8 @@ export interface ThreadDef {
   id: string;
   title: string;
   provenance: Provenance;
+  /** Part of law or gang trouble: frozen when the plan settles that at the table. */
+  settledAtTable?: "law" | "gangs";
   actorId(ctx: EventContext): string;
   /** Weekly-rate pressure contributions (summed, divided across days). */
   pressure(ctx: EventContext): Driver[];

@@ -21,6 +21,7 @@ import { pacing } from "./pacing";
 import { staffPool } from "./staff";
 import { notices } from "./notices";
 import { stages } from "./stages";
+import { tableRules } from "./table";
 
 export const arentoria: WorldDefinition = {
   id: "arentoria",
@@ -40,6 +41,7 @@ export const arentoria: WorldDefinition = {
   scheduled: [...scheduledEvents, festivalPitch, gambleOutcome],
   pacing,
   stages,
+  tableRules,
   notices,
 };
 

@@ -15,9 +15,11 @@
  *    be restarted at any time.
  */
 import { dateFromDay, formatDate } from "../engine/calendar";
-import { parsePlan, safeParsePlan, type BusinessPlanInput } from "../engine/plan";
+import { formatCp } from "../engine/math";
+import { parsePlan, safeParsePlan, type BusinessPlanInput, type ChannelType } from "../engine/plan";
+import { duesQuote, isTrouble, pushBonus, pushDc, pushMultiplier, pushOutcome, tableRules, TABLE_ROLL_TOPIC, type TableTrack } from "../engine/table";
 import { checkPlan, createInitialState, restore, runSimulation, snapshot, type PauseMode, type RunResult, type ScheduledIntervention } from "../engine/simulate";
-import type { SandboxAssumptions, WorldDefinition, WorldState } from "../engine/types";
+import type { Effect, SandboxAssumptions, WorldDefinition, WorldState } from "../engine/types";
 import { buildDmView, type DmView } from "../views";
 import { buildCalendarGuide, type CalendarGuide } from "../views/calendar-guide";
 import { buildEdition, type EditionContent } from "../views/edition";
@@ -200,6 +202,8 @@ export interface CampaignView {
   calendar: CalendarGuide;
   /** Filled in by the server: whether reports can be sent to DungeonShare from this campaign. */
   dungeonShare?: { ready: boolean; site: string; note: string };
+  /** The month's dice recorded since the last report (they can still be taken back). */
+  rolls: { refId: string; date: string; lines: string[] }[];
 }
 
 export function campaignView(world: WorldDefinition, c: CampaignFile): CampaignView {
@@ -210,6 +214,13 @@ export function campaignView(world: WorldDefinition, c: CampaignFile): CampaignV
     view: buildDmView(world, result, { digestFromDay: publishedDay(c) + 1 }),
     answers: c.draft.resolutions,
     calendar: buildCalendarGuide(world, Math.min(publishedDay(c) + 1, last), last),
+    rolls: c.draft.interventions
+      .filter((iv) => iv.refId?.startsWith("rolls-"))
+      .map((iv) => ({
+        refId: iv.refId!,
+        date: formatDate(dateFromDay(world.calendar, iv.day), world.calendar),
+        lines: iv.effects.flatMap((e) => (e.kind === "reveal" ? [e.text] : [])),
+      })),
   };
 }
 
@@ -301,6 +312,133 @@ export function recordAccount(world: WorldDefinition, c: CampaignFile, a: Accoun
     effects: [{ kind: "account", action: a.action, amountCp: a.amountCp, location: a.location, note: a.note }],
   };
   return touch({ ...c, nextRef: c.nextRef + 1, draft: { ...c.draft, interventions: [...c.draft.interventions, iv] } }, now);
+}
+
+// --- The month's dice, rolled at the table ---------------------------------------------
+
+export interface TroubleInput {
+  /** Money the trouble cost: a fine, a shakedown, repairs (cp). */
+  costCp?: number;
+  /** Days closed, from tomorrow… */
+  closedDays?: number;
+  /** …for the whole business, or for one kind of outlet (e.g. the smashed cart). */
+  closed?: "business" | ChannelType;
+  /** What happened, as the players should hear it. */
+  note: string;
+}
+
+export interface TableRollsInput {
+  law?: { d20: number; trouble?: TroubleInput };
+  gangs?: { d20: number; trouble?: TroubleInput };
+  push?: {
+    /** Who made the pitch, and with which skill. */
+    who: string;
+    skill: string;
+    /** The character's check (d20 plus their own modifiers), before the spending bonus. */
+    check: number;
+    natural20: boolean;
+    /** Gold spent on samples, criers and favours (cp). */
+    spendCp: number;
+  };
+}
+
+const TRACK_NAME: Record<TableTrack, string> = { law: "Law", gangs: "Gangs" };
+const troubleOn = (n: number) => (n === 1 ? "trouble on a 1" : `trouble on 1–${n}`);
+const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+
+/**
+ * Record the month's dice, rolled at the table before the clock moves: the law and gang
+ * rolls (and what any trouble cost) and the sales push. Takes effect first thing tomorrow,
+ * so the month the clock runs next is the month they belong to.
+ */
+export function recordRolls(world: WorldDefinition, c: CampaignFile, input: TableRollsInput, now: string): CampaignFile {
+  if (!input.law && !input.gangs && !input.push) throw new CampaignError("Enter at least one roll.");
+  const r = runDraft(world, c);
+  if (isBlocked(r)) throw new CampaignError(BLOCKED);
+  const plan = r.state.plan;
+  if (!plan.atTheTable) throw new CampaignError("This campaign runs law and gangs in the simulation. Choose dues under Orders to settle them at the table.");
+  const rules = tableRules(world);
+  const day = lastDayOf(r) + 1;
+  const effects: Effect[] = [];
+  const said: string[] = [];
+  const reveal = (text: string) => effects.push({ kind: "reveal", topic: TABLE_ROLL_TOPIC, text });
+
+  for (const track of ["law", "gangs"] as const) {
+    const roll = input[track];
+    if (!roll) continue;
+    if (!Number.isInteger(roll.d20) || roll.d20 < 1 || roll.d20 > 20) throw new CampaignError(`${TRACK_NAME[track]}: a d20 roll is a whole number from 1 to 20.`);
+    const q = duesQuote(world, plan, track);
+    const paid = `we chose to ${q.label.toLowerCase()}`;
+    if (q.troubleOn === 0) {
+      if (roll.trouble) throw new CampaignError(`${TRACK_NAME[track]}: ${world.neighborhoods[plan.neighborhood]?.name ?? "this district"} has no ${track === "law" ? "Law" : "Danger"} pips, so there is no roll to lose.`);
+      continue;
+    }
+    const trouble = isTrouble(q, roll.d20);
+    if (!trouble) {
+      if (roll.trouble) throw new CampaignError(`${TRACK_NAME[track]}: a ${roll.d20} isn't trouble (${troubleOn(q.troubleOn)}).`);
+      reveal(`${TRACK_NAME[track]}: ${paid} (${troubleOn(q.troubleOn)}). The roll: ${roll.d20}. No trouble this month.`);
+      said.push(`${TRACK_NAME[track]} ${roll.d20}: no trouble`);
+      continue;
+    }
+    const t = roll.trouble;
+    if (!t?.note.trim()) throw new CampaignError(`${TRACK_NAME[track]}: a ${roll.d20} is trouble. Say what happened (and any cost or days closed).`);
+    const parts = [t.note.trim().replace(/[.!]?$/, ".")];
+    if (t.costCp && t.costCp > 0) {
+      effects.push({ kind: "cash", amountCp: -Math.round(t.costCp), category: track === "law" ? "fines" : "losses", note: `${TRACK_NAME[track]} trouble: ${t.note.trim()}` });
+      parts.push(`It cost us ${formatCp(t.costCp)}.`);
+    }
+    if (t.closedDays && t.closedDays > 0) {
+      const closedFor = Math.round(t.closedDays);
+      if (!t.closed || t.closed === "business") {
+        effects.push({ kind: "suspend", days: closedFor, reason: `${TRACK_NAME[track]} trouble: ${t.note.trim()}` });
+        parts.push(`We were shut for ${days(closedFor)}.`);
+      } else {
+        if (!plan.channels.some((ch) => ch.type === t.closed && ch.share > 0)) throw new CampaignError(`${TRACK_NAME[track]}: the business has no ${world.channels[t.closed].label.toLowerCase()} to close.`);
+        const label = world.channels[t.closed].label.toLowerCase();
+        effects.push({ kind: "modifier", id: `table-closed-${track}-${t.closed}`, label: `${label} closed (${track} trouble)`, target: "demand", multiplier: 0, durationDays: closedFor, channel: t.closed });
+        parts.push(`Our ${label} was out of action for ${days(closedFor)}.`);
+      }
+    }
+    reveal(`${TRACK_NAME[track]}: ${paid} (${troubleOn(q.troubleOn)}). The roll: ${roll.d20}. Trouble: ${parts.join(" ")}`);
+    said.push(`${TRACK_NAME[track]} ${roll.d20}: trouble`);
+  }
+
+  if (input.push) {
+    const p = input.push;
+    if (!p.who.trim()) throw new CampaignError("Sales push: say who made the pitch.");
+    if (!Number.isFinite(p.check)) throw new CampaignError("Sales push: enter the check.");
+    const spend = Math.max(0, Math.round(p.spendCp));
+    const bonus = pushBonus(world, spend);
+    const dc = pushDc(world, plan.neighborhood);
+    const total = Math.round(p.check) + bonus;
+    const outcome = pushOutcome(world, plan.neighborhood, total, p.natural20);
+    const mult = pushMultiplier(world, outcome);
+    if (spend > 0) effects.push({ kind: "cash", amountCp: -spend, category: "advertising", note: "Sales push: samples, criers and favours" });
+    if (mult !== 1) effects.push({ kind: "modifier", id: "table-sales-push", label: "Sales push", target: "demand", multiplier: mult, durationDays: rules.daysPerMonth });
+    const how = `${p.who.trim()}${p.skill.trim() ? ` (${p.skill.trim()})` : ""} rolled ${Math.round(p.check)}${p.natural20 ? " (a natural 20)" : ""}`;
+    const extra = bonus > 0 ? `, +${bonus} for the ${formatCp(spend)} we spent, ${total}` : spend > 0 ? ` (we spent ${formatCp(spend)}, not enough for a bonus)` : "";
+    const result =
+      outcome === "fail"
+        ? "No luck: business as usual this month."
+        : `${outcome === "great" ? "A great success" : "Success"}: about ${Math.round((mult - 1) * 100)}% more customers this month.`;
+    reveal(`Sales push: ${how}${extra} against DC ${dc}. ${result}`);
+    said.push(`push ${total} vs DC ${dc}: ${outcome}`);
+  }
+
+  const iv: ScheduledIntervention = {
+    day,
+    authority: "dm",
+    description: `The month's rolls, recorded by the DM: ${said.join("; ")}`,
+    refId: `rolls-${c.nextRef}`,
+    effects,
+  };
+  return touch({ ...c, nextRef: c.nextRef + 1, draft: { ...c.draft, interventions: [...c.draft.interventions, iv] } }, now);
+}
+
+/** Take back rolls recorded since the last report (e.g. a typo). */
+export function removeRolls(c: CampaignFile, refId: string, now: string): CampaignFile {
+  if (!refId.startsWith("rolls-") || !c.draft.interventions.some((iv) => iv.refId === refId)) throw new CampaignError("Those rolls aren't in the unpublished stretch.");
+  return touch({ ...c, draft: { ...c.draft, interventions: c.draft.interventions.filter((iv) => iv.refId !== refId) } }, now);
 }
 
 // --- Publishing ----------------------------------------------------------------------

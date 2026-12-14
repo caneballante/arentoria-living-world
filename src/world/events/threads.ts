@@ -34,6 +34,7 @@ function protectionFee(ctx: EventContext, factor = 1): number {
 
 export const extortion: ThreadDef = {
   id: "extortion",
+  settledAtTable: "gangs",
   title: "Protection racket",
   provenance: P,
   actorId: (ctx) => ctx.neighborhood.crewActorId,
@@ -353,6 +354,7 @@ export const guildPressure: ThreadDef = {
 
 export const inspection: ThreadDef = {
   id: "inspection",
+  settledAtTable: "law",
   title: "Official scrutiny",
   provenance: P,
   actorId: () => "licensing-office",

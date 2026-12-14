@@ -29,6 +29,8 @@ const Create = z.object({
   priceCp: z.number().int().min(1).max(200).optional(),
   /** Business size: "starting-out" (the guard rails) or "unrestricted" (the DM sets everything). */
   stage: z.string().optional(),
+  /** Settle law and gangs with the DM's monthly dice instead of simulating them (dues start at "pay in full"). */
+  atTheTable: z.boolean().optional(),
 });
 
 /** Start the real campaign (or start it over before its first report), or (re)start the test campaign. */
@@ -55,6 +57,7 @@ export async function POST(request: Request) {
       if (body.data.neighborhood) plan.neighborhood = body.data.neighborhood;
       if (body.data.priceCp) plan.priceCp = body.data.priceCp;
       if (body.data.stage) plan.stage = body.data.stage;
+      if (body.data.atTheTable) plan.atTheTable = { law: "full", gangs: "full" };
       const seed = body.data.seed ?? `${id}-${now.slice(0, 10)}-${Math.random().toString(36).slice(2, 7)}`;
       const c = createCampaign(world, { id, name: id === "party" ? plan.name : "Test campaign", plan, seed, startDay: DEFAULT_START_DAY, startScenario: scenarioId, now });
       await saveCampaign(c);

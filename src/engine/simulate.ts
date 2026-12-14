@@ -130,6 +130,7 @@ export function checkPlan(world: WorldDefinition, plan: BusinessPlan): PlanCheck
   const cap = Math.floor(dailyConstructCapacity(world, plan) * plan.operatingDays);
   if (plan.weeklyProduction > cap) warnings.push(`Weekly production ${plan.weeklyProduction} exceeds the constructs' capacity of about ${cap} over ${plan.operatingDays} days; output will be capped.`);
   if (plan.weeklyProduction === 0) warnings.push("Weekly production is zero.");
+  if (plan.atTheTable && !world.tableRules) errors.push("This world has no table rules, so law and gangs can't be settled at the table.");
   return { errors, warnings };
 }
 
@@ -311,6 +312,8 @@ function evaluateConditional(world: WorldDefinition, state: WorldState, date: Ca
   const day = date.absoluteDay;
   for (const def of world.events) {
     if (def.phase !== phase) continue;
+    // Law and gang trouble settled with dice at the table doesn't also happen in the simulation.
+    if (def.settledAtTable && state.plan.atTheTable) continue;
     if ((state.cooldowns[def.id] ?? -Infinity) > day) continue;
     const pacing = world.pacing;
     if (def.pacing === "decision") {
@@ -342,6 +345,11 @@ function processThreads(world: WorldDefinition, state: WorldState, date: Calenda
   const day = date.absoluteDay;
   for (const def of world.threads) {
     const t = state.threads[def.id]!;
+    if (def.settledAtTable && state.plan.atTheTable) {
+      // Settled at the table: the situation holds where it is.
+      t.lastPressure = [];
+      continue;
+    }
     const ctx = makeContext(world, state, date);
     const pressure = def.pressure(ctx);
     t.lastPressure = pressure.map((p) => ({ label: p.label, value: round(p.value, 3) }));

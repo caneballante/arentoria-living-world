@@ -124,6 +124,7 @@ const spectacle: ConditionalEventDef = {
 
 const strongboxRobbery: ConditionalEventDef = {
   id: "strongbox-robbery",
+  settledAtTable: "gangs",
   title: "The strongbox is robbed",
   category: "conditional",
   provenance: P,

@@ -5,7 +5,7 @@
 import { dateFromDay, formatDate } from "../engine/calendar";
 import { fairPrice } from "../engine/economy";
 import { formatCp } from "../engine/math";
-import type { BusinessPlanInput } from "../engine/plan";
+import { DUES_TIERS, type BusinessPlanInput } from "../engine/plan";
 import { arentoria, DEFAULT_START_DAY, scenarios } from "../world";
 import { unmodelledNeighborhoods } from "../world/neighborhoods";
 
@@ -35,6 +35,13 @@ export interface Catalog {
   marketWages: Record<string, number>;
   constructs: { count: number; capacityPerDay: number; pushedMultiplier: number };
   canon: { id: string; statement: string }[];
+  /** The DM's dice rules for law, gangs and sales pushes. */
+  table: {
+    daysPerMonth: number;
+    pips: Record<string, { law: number; danger: number; rivals: number }>;
+    tiers: { id: string; label: string; cpPerPip: number; troubleOn: number }[];
+    push: { baseDc: number; dcPerRivalsPip: number; cpPerBonus: number; maxBonus: number; successPct: number; greatPct: number; greatMargin: number };
+  } | null;
 }
 
 export function publicCatalog(): Catalog {
@@ -73,5 +80,21 @@ export function publicCatalog(): Catalog {
     marketWages: a.marketWageCpPerDay,
     constructs: { count: a.constructs.count, capacityPerDay: a.constructs.count * a.constructs.piesPerDayEach, pushedMultiplier: a.constructs.pushedCapacityMultiplier },
     canon: w.canon.map((c) => ({ id: c.id, statement: c.statement })),
+    table: w.tableRules
+      ? {
+          daysPerMonth: w.tableRules.daysPerMonth,
+          pips: w.tableRules.pips,
+          tiers: DUES_TIERS.map((t) => ({ id: t, label: w.tableRules!.tierLabels[t], cpPerPip: w.tableRules!.duesCpPerPip[t], troubleOn: w.tableRules!.troubleOn[t] })),
+          push: {
+            baseDc: w.tableRules.push.baseDc,
+            dcPerRivalsPip: w.tableRules.push.dcPerRivalsPip,
+            cpPerBonus: w.tableRules.push.cpPerBonus,
+            maxBonus: w.tableRules.push.maxBonus,
+            successPct: Math.round((w.tableRules.push.success - 1) * 100),
+            greatPct: Math.round((w.tableRules.push.great - 1) * 100),
+            greatMargin: w.tableRules.push.greatMargin,
+          },
+        }
+      : null,
   };
 }

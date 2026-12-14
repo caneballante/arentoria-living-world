@@ -18,9 +18,10 @@
  */
 
 import type { CalendarDate } from "./calendar";
-import { clamp, clamp01 } from "./math";
+import { clamp, clamp01, formatCp } from "./math";
 import type { BusinessPlan, ChannelType, StaffRole } from "./plan";
 import { rngFor } from "./rng";
+import { duesQuote } from "./table";
 import type {
   ChannelDayResult,
   ChannelDef,
@@ -458,14 +459,25 @@ export function weeklyFixedCosts(world: WorldDefinition, state: WorldState, avgD
     add("equipment", ch.fixedCostCpPerWeek, `${ch.label} upkeep/rental`);
     if (c.type === "stall") add("stallFees", n.stallFeeCpPerWeek, `${n.name} stall fee`);
   }
-  if (plan.compliance !== "informal") add("permits", n.permitFeeCpPerWeek, `${n.name} vendor permit`);
-  if (plan.compliance === "full") add("permits", a.foodCertificateCpPerWeek, "Food-safety certificate");
+  if (plan.atTheTable) {
+    // Law and gangs settled at the table: the chosen dues replace permits, certificates and protection.
+    for (const track of ["law", "gangs"] as const) {
+      const q = duesQuote(world, plan, track);
+      const who = track === "law" ? "Law" : "Gangs";
+      add(track === "law" ? "permits" : "protection", q.weeklyCp, `${who}: ${q.label.toLowerCase()} (${formatCp(q.monthlyCp)} a month)`);
+    }
+  } else {
+    if (plan.compliance !== "informal") add("permits", n.permitFeeCpPerWeek, `${n.name} vendor permit`);
+    if (plan.compliance === "full") add("permits", a.foodCertificateCpPerWeek, "Food-safety certificate");
+  }
   if (plan.guild === "associate") add("guildDues", a.guild.associateDuesCpPerWeek, "Merchants' Guild associate dues");
   if (plan.guild === "member") add("guildDues", a.guild.memberDuesCpPerWeek, "Merchants' Guild member dues");
-  if (plan.security.precautions) add("protection", a.precautionsCpPerWeek, "Security precautions (lockbox, escorts, varied routes)");
-  add("protection", plan.security.protectionPaymentCpPerWeek, "Voluntary protection payment");
-  const deal = state.conditions.find((c) => c.id === "paying-protection");
-  if (deal && typeof deal.data?.feeCp === "number") add("protection", deal.data.feeCp, `Protection fee to ${String(deal.data.crew ?? "a local crew")}`);
+  if (!plan.atTheTable) {
+    if (plan.security.precautions) add("protection", a.precautionsCpPerWeek, "Security precautions (lockbox, escorts, varied routes)");
+    add("protection", plan.security.protectionPaymentCpPerWeek, "Voluntary protection payment");
+    const deal = state.conditions.find((c) => c.id === "paying-protection");
+    if (deal && typeof deal.data?.feeCp === "number") add("protection", deal.data.feeCp, `Protection fee to ${String(deal.data.crew ?? "a local crew")}`);
+  }
   add("advertising", plan.advertisingCpPerWeek + state.business.reinvestAdvertisingCp, "Advertising and promotion");
   add("reserveHolding", plan.reserveDays * avgDailyIngredientCp * a.reserveHoldingRatePerWeek, `Holding ${plan.reserveDays} days of ingredient reserves`);
   return lines;

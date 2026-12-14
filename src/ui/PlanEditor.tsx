@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { formatCp } from "./format";
+import { duesFor, pipDots, pushDcFor, TRACK_LABEL, TRACK_STAT, type DuesTierId, type TableTrack } from "./table-rules";
 import type { BusinessPlanInput, Catalog } from "./types";
 
 type Plan = BusinessPlanInput;
@@ -245,17 +246,23 @@ export function PlanEditor({ catalog, plan, onChange }: { catalog: Catalog; plan
         />
       </Section>
 
+      {catalog.table && <TableSection catalog={catalog} plan={plan} onChange={onChange} />}
+
       <Section n={7} title="Licensing & legal compliance" hint="Canon: the constructs may cook at home while licensing is pending; public sales need further arrangements.">
-        <Select
-          label="Compliance"
-          value={plan.compliance}
-          options={[
-            { value: "informal", label: "Informal — no permits" },
-            { value: "basic", label: "Basic — vendor permit" },
-            { value: "full", label: "Full — vendor permit and food certificate" },
-          ]}
-          onChange={(v) => set("compliance", v)}
-        />
+        {plan.atTheTable ? (
+          <p className="hint">Paperwork follows the law dues while law is settled at the table ({plan.atTheTable.law === "full" ? "full" : plan.atTheTable.law === "little-short" ? "permit only" : "none"}).</p>
+        ) : (
+          <Select
+            label="Compliance"
+            value={plan.compliance}
+            options={[
+              { value: "informal", label: "Informal — no permits" },
+              { value: "basic", label: "Basic — vendor permit" },
+              { value: "full", label: "Full — vendor permit and food certificate" },
+            ]}
+            onChange={(v) => set("compliance", v)}
+          />
+        )}
         <Select
           label="The magical chefs"
           value={plan.constructPublicity}
@@ -282,11 +289,17 @@ export function PlanEditor({ catalog, plan, onChange }: { catalog: Catalog; plan
       </Section>
 
       <Section n={9} title="Security">
+        {plan.atTheTable ? (
+          <p className="hint">Gang dues replace precautions and protection payments while gangs are settled at the table. Guards are hired under Staff.</p>
+        ) : (
+          <>
         <label className="check">
           <input type="checkbox" checked={plan.security.precautions} onChange={(e) => set("security", { ...plan.security, precautions: e.target.checked })} />
           Precautions (lockbox, escorts, varied routes) — 30 cp/week
         </label>
         <NumberField label="Voluntary protection payment" suffix="cp/week" value={plan.security.protectionPaymentCpPerWeek} min={0} onChange={(v) => set("security", { ...plan.security, protectionPaymentCpPerWeek: v })} hint="Hire a guard under Staff (role: guard)." />
+          </>
+        )}
       </Section>
 
       <Section n={10} title="Advertising & promotion">
@@ -341,5 +354,49 @@ export function PlanEditor({ catalog, plan, onChange }: { catalog: Catalog; plan
         </div>
       </details>
     </div>
+  );
+}
+
+/** Law and gangs settled with the DM's monthly dice: what the party pays, and the odds it buys. */
+function TableSection({ catalog, plan, onChange }: { catalog: Catalog; plan: Plan; onChange: (p: Plan) => void }) {
+  const table = catalog.table!;
+  const on = !!plan.atTheTable;
+  const pips = table.pips[plan.neighborhood] ?? { law: 0, danger: 0, rivals: 0 };
+  const district = catalog.neighborhoods.find((n) => n.id === plan.neighborhood)?.name ?? plan.neighborhood;
+  const setTier = (track: TableTrack, tier: DuesTierId) => onChange({ ...plan, atTheTable: { law: plan.atTheTable?.law ?? "full", gangs: plan.atTheTable?.gangs ?? "full", [track]: tier } });
+  return (
+    <Section n="⚄" title="Law & gangs (at the table)" hint="Settle law and gangs with monthly dice instead of the simulation. The more the business pays, the smaller the chance of trouble.">
+      <label className="check">
+        <input type="checkbox" checked={on} onChange={(e) => onChange({ ...plan, atTheTable: e.target.checked ? { law: "full", gangs: "full" } : undefined })} />
+        Settle law and gangs at the table (monthly d20 rolls)
+      </label>
+      {on && (
+        <>
+          <p className="small" style={{ margin: 0 }}>
+            {district}: Law {pipDots(pips.law)} · Danger {pipDots(pips.danger)} · Rivals {pipDots(pips.rivals)} (sales push DC {pushDcFor(table, plan.neighborhood)})
+          </p>
+          {(["law", "gangs"] as const).map((track) => {
+            const current = duesFor(table, plan, track, plan.atTheTable![track]);
+            return (
+              <Select
+                key={track}
+                label={`${TRACK_LABEL[track]} dues`}
+                value={plan.atTheTable![track]}
+                options={table.tiers.map((t) => {
+                  const q = duesFor(table, plan, track, t.id);
+                  return { value: t.id as DuesTierId, label: q.pips === 0 ? `${t.label} — nothing to pay here` : `${t.label}${q.monthlyCp > 0 ? ` — ${formatCp(q.monthlyCp)}/month` : ""} · trouble on ${q.troubleOn === 1 ? "a 1" : `1–${q.troubleOn}`}` };
+                })}
+                onChange={(v) => setTier(track, v)}
+                hint={
+                  current.pips === 0
+                    ? `No ${TRACK_STAT[track]} pips in ${district}: no dues and no ${track} roll.`
+                    : `${current.pips} ${TRACK_STAT[track]} pip${current.pips === 1 ? "" : "s"} × ${current.outlets} outlet${current.outlets === 1 ? "" : "s"}. Paid from the business account, a quarter each week.`
+                }
+              />
+            );
+          })}
+        </>
+      )}
+    </Section>
   );
 }

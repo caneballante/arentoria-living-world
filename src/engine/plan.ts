@@ -10,6 +10,12 @@ export type ChannelType = (typeof CHANNEL_TYPES)[number];
 export const STAFF_ROLES = ["vendor", "runner", "guard"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+/** How much of the going dues the party pays, when law and gangs are settled at the table. */
+export const DUES_TIERS = ["full", "little-short", "lot-short", "nothing"] as const;
+export type DuesTier = (typeof DUES_TIERS)[number];
+/** The paperwork the simulation assumes for each law-dues tier (guild standing, contracts that need it). */
+export const COMPLIANCE_FOR_LAW_DUES: Record<DuesTier, "full" | "basic" | "informal"> = { full: "full", "little-short": "basic", "lot-short": "informal", nothing: "informal" };
+
 const cp = z.number().finite().min(0);
 
 export const PlanSchema = z
@@ -73,6 +79,12 @@ export const PlanSchema = z
       /** Share of weekly profit added to next week's advertising. */
       reinvestAdvertisingShare: z.number().min(0).max(1),
     }),
+    /**
+     * 13. Law and gangs settled at the table: the DM's monthly dice rules replace the simulated
+     * inspections, rackets and theft, and the business pays the dues chosen here instead of
+     * permits, certificates and protection. Absent: the simulation runs law and gangs itself.
+     */
+    atTheTable: z.object({ law: z.enum(DUES_TIERS), gangs: z.enum(DUES_TIERS) }).optional(),
     /** How staff/players respond to recurring situations when nobody is consulted. */
     standingOrders: z.object({
       protectionDemand: z.enum(["pay", "negotiate", "refuse"]),
@@ -99,7 +111,9 @@ export const PlanSchema = z
       if (seen.has(s.candidateId)) ctx.addIssue({ code: "custom", path: ["staff", i, "candidateId"], message: `${s.candidateId} is hired twice` });
       seen.add(s.candidateId);
     });
-  });
+  })
+  // At the table, the law dues stand in for the paperwork the rest of the simulation reads.
+  .transform((plan) => (plan.atTheTable ? { ...plan, compliance: COMPLIANCE_FOR_LAW_DUES[plan.atTheTable.law] } : plan));
 
 export type BusinessPlan = z.infer<typeof PlanSchema>;
 export type BusinessPlanInput = z.input<typeof PlanSchema>;

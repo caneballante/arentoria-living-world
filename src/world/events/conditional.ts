@@ -122,6 +122,7 @@ const unexpectedCrowd: ConditionalEventDef = {
 
 const pettyTheft: ConditionalEventDef = {
   id: "petty-theft",
+  settledAtTable: "gangs",
   title: "Petty theft",
   category: "conditional",
   provenance: P,
@@ -370,6 +371,7 @@ const staffQuits: ConditionalEventDef = {
 
 const protectionFeeReview: ConditionalEventDef = {
   id: "protection-fee-review",
+  settledAtTable: "gangs",
   title: "The crew wants more",
   category: "emergent",
   provenance: P,

@@ -30,6 +30,15 @@ Open **Campaign** in the top bar. There are two campaigns side by side:
 
 The district can change later from **Orders**. That's a real move: nobody in the new district knows the business yet, regulars and standing orders stay behind, the old crew and rival are left behind, and about half the reputation travels by word of mouth. The move is listed in the audit trail and reported to the players that week.
 
+**Law and gangs at the table.** Starting with *Unrestricted* and "Settle law and gangs at the table" ticked, the simulation stops running its own inspections, rackets and theft. Instead, under **Orders → Law & gangs**, the party chooses how much to pay each month for each: in full, a little short, a lot short, or nothing (3 / 2 / 1 / 0 gp per Law or Danger pip, per outlet). Paying less raises the chance of trouble on a d20: a 1, 1–2, 1–5 or 1–10. Each month:
+
+1. The players set their orders (pies, quality, price, dues). Click **Use these orders**.
+2. They roll the law and gang d20s, and optionally a **sales push**: a skill check against DC 10 + 2 per Rivals pip, +1 for every 5 gp spent, for 25% more customers that month (50% on a natural 20 or beating the DC by 10).
+3. Record the rolls under **This month's rolls**. Any trouble is a note for the players plus money (a fine, a shakedown, repairs) and/or days closed (the whole business, or one outlet). Everything else is role-play.
+4. Move the clock **+4 weeks** and publish. The report shows the rolls and what they did.
+
+The numbers live in `src/world/table.ts`.
+
 Campaigns are saved on your computer in the project's `campaigns/` folder, which is kept out of git. Set `ARENTORIA_CAMPAIGN_DIR` to keep them somewhere else. A backup is written to `campaigns/backups/` before every publish, undo and restart. Back the folder up like any other important file. The real campaign can be started over only until its first report is published; after that you can **undo the latest report** if the players haven't seen it yet.
 
 ### Sending reports to DungeonShare

@@ -15,6 +15,7 @@ import { TURNED_AWAY_DRIVER } from "../engine/dynamics";
 import { formatCp, round } from "../engine/math";
 import type { ChannelType } from "../engine/plan";
 import { rngFor, type Rng } from "../engine/rng";
+import { TABLE_ROLL_TOPIC } from "../engine/table";
 import type { Driver, EventRecord, HiddenVar, WeekRecord, WeekShortfall, WorldDefinition, WorldState } from "../engine/types";
 
 export type ReportSection = "summary" | "operations" | "customers" | "staff" | "street" | "events" | "weather";
@@ -306,11 +307,13 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
   const thread = (id: string) => w.threads.find((t) => t.id === id);
   const teller = w.staff.slice().sort((a, b) => b.loyalty - a.loyalty)[0]?.name ?? "One of our sellers";
   const ext = thread("extortion");
-  if (ext && ext.stage === 0 && h1.criminalAttention >= 35 && observes(rng("crim"), loyalStaff)) {
+  // Law and gangs settled at the table don't build up in the simulation, so there is nothing to hint at.
+  const simulatedTrouble = !plan.atTheTable;
+  if (simulatedTrouble && ext && ext.stage === 0 && h1.criminalAttention >= 35 && observes(rng("crim"), loyalStaff)) {
     add("street", "bad", `${teller} thinks the same faces have been loitering near the ${outlet}.`, `Criminal attention ${round(h1.criminalAttention, 0)} (extortion pressure ${ext.pressure}/wk).`);
   }
   const insp = thread("inspection");
-  if (insp && insp.stage === 0 && h1.scrutiny >= 22 && observes(rng("scr"), loyalStaff)) {
+  if (simulatedTrouble && insp && insp.stage === 0 && h1.scrutiny >= 22 && observes(rng("scr"), loyalStaff)) {
     add("street", "bad", "Talk among the stallholders: the licensing office is checking permits this month.", `Scrutiny ${round(h1.scrutiny, 0)}.`);
   }
   const guild = thread("guild-pressure");
@@ -326,6 +329,11 @@ export function buildWeeklyReport(world: WorldDefinition, state: WorldState, w: 
   // --- News about the business itself (e.g. a move to another district) ---
   for (const k of state.knowledge.filter((x) => x.topic === "business" && x.day >= w.startDay && x.day <= w.endDay)) {
     add("summary", "neutral", k.text, "Revealed by a recorded change (see the audit trail).", 85);
+  }
+
+  // --- The month's dice, rolled at the table ---
+  for (const k of state.knowledge.filter((x) => x.topic === TABLE_ROLL_TOPIC && x.day >= w.startDay && x.day <= w.endDay)) {
+    add("events", "neutral", k.text, "Rolled at the table and recorded by the DM (see the audit trail).", 95);
   }
 
   // --- Events players witnessed ---

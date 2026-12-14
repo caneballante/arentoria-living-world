@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarGuide } from "./CalendarGuide";
 import { PlanEditor, stageProblems } from "./PlanEditor";
 import { ResultsView } from "./ResultsView";
+import { RollsPanel } from "./RollsPanel";
 import type { BusinessPlanInput, CampaignSummary, CampaignView, Catalog } from "./types";
 
 type Id = "party" | "test";
@@ -24,7 +25,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-type StartOptions = { name?: string; scenarioId: string; seed?: string; neighborhood: string; priceCp: number; stage: string };
+type StartOptions = { name?: string; scenarioId: string; seed?: string; neighborhood: string; priceCp: number; stage: string; atTheTable?: boolean };
 
 function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog: Catalog; busy: boolean; onStart: (o: StartOptions) => void; restarting?: boolean }) {
   const first = catalog.scenarios[0]!;
@@ -36,6 +37,7 @@ function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog
   const [priceCp, setPriceCp] = useState(rateFor(first.plan.neighborhood, first.plan.quality));
   const [seed, setSeed] = useState("");
   const [stageId, setStageId] = useState(first.plan.stage ?? "unrestricted");
+  const [atTable, setAtTable] = useState(!!catalog.table);
   const real = id === "party";
   const stage = catalog.stages.find((s) => s.id === stageId) ?? catalog.stages[0]!;
   const tooBig = stageProblems(stage, { ...scenarioPlan, neighborhood, priceCp, stage: stageId }, catalog);
@@ -99,12 +101,18 @@ function StartForm({ id, catalog, busy, onStart, restarting }: { id: Id; catalog
       </div>
       {district && <p className="hint" style={{ marginTop: -4 }}>{district.description}</p>}
       {district?.cartNote && usesCart && <div className="warnings">{district.cartNote} A starting cart is likely to lose money there.</div>}
+      {catalog.table && (
+        <label className="check">
+          <input type="checkbox" checked={atTable} onChange={(e) => setAtTable(e.target.checked)} />
+          Settle law and gangs at the table with monthly dice (dues start at “pay in full”; change them under Orders)
+        </label>
+      )}
       <label className="field">
         <span>Luck (seed) <span className="hint">optional — leave blank for fresh luck; the same seed and choices always give the same results</span></span>
         <input type="text" value={seed} maxLength={60} onChange={(e) => setSeed(e.target.value)} placeholder="random" />
       </label>
       <div className="row">
-        <button type="button" className="btn btn-primary" disabled={busy || (real && !name.trim()) || tooBig.length > 0} onClick={() => onStart({ ...(real ? { name: name.trim() } : {}), scenarioId, neighborhood, priceCp, stage: stageId, ...(seed.trim() ? { seed: seed.trim() } : {}) })}>
+        <button type="button" className="btn btn-primary" disabled={busy || (real && !name.trim()) || tooBig.length > 0} onClick={() => onStart({ ...(real ? { name: name.trim() } : {}), scenarioId, neighborhood, priceCp, stage: stageId, ...(atTable ? { atTheTable: true } : {}), ...(seed.trim() ? { seed: seed.trim() } : {}) })}>
           {restarting ? (real ? "Start the real campaign over" : "Restart the test campaign") : real ? "Start the real campaign" : "Start the test campaign"}
         </button>
         <span className="small muted">Starts on {catalog.startDate}, the campaign date.</span>
@@ -323,6 +331,17 @@ export function CampaignApp({ catalog }: { catalog: Catalog }) {
                 </div>
               )}
             </div>
+
+            <RollsPanel
+              catalog={catalog}
+              plan={view.state.plan as BusinessPlanInput}
+              recorded={data.rolls ?? []}
+              busy={busy}
+              disabled={blocked || planDirty}
+              whyDisabled={planDirty ? "Apply or undo your order changes first" : blocked ? "Answer the question that's due today first" : undefined}
+              onRecord={(rolls) => act({ action: "rolls", rolls }, "Rolls recorded. Move the clock 4 weeks to play out the month.")}
+              onRemove={(refId) => act({ action: "remove-rolls", refId }, "Rolls taken back.")}
+            />
 
             <div className="panel panel-pad stack" style={{ gap: 10 }}>
               <div className="row">
