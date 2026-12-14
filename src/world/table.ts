@@ -48,10 +48,11 @@ export const tableRules: TableRules = {
   tierLabels: { full: "Pay in full", "little-short": "Pay a little short", "lot-short": "Pay a lot short", nothing: "Pay nothing" },
   push: { baseDc: 10, dcPerRivalsPip: 2, cpPerBonus: 500, maxBonus: 5, success: 1.25, great: 1.5, greatMargin: 10 },
   handout: {
-    // The board game's taglines, minus anything about the quality a district likes.
+    // The board game's taglines, minus anything about the quality a district likes or which
+    // outlet sells there: the players find those out (DM, 14 Dec 2026).
     taglines: {
-      "crown-ward": "Officials and great houses. Trade by delivery round: rich orders, strict rules.",
-      "high-march": "Few street buyers: trade by delivery round.",
+      "crown-ward": "Officials and great houses. Rich orders, strict rules.",
+      "high-march": "Wealthy homes behind high walls. Few people on the street.",
       "grand-market": "The biggest crowds in the city. The Guild is everywhere.",
       scholarium: "Students count every copper but come back daily.",
       commons: "Crowded and hungry. Tight purses, lots of cheap rivals.",
@@ -62,6 +63,5 @@ export const tableRules: TableRules = {
     bakeRows: [300, 450, 600, 750, 900, 1200],
     suppliers: 2,
     workingDaysPerWeek: 6,
-    fit: { good: 1.2, poor: 0.6 },
   },
 };

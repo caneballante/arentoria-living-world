@@ -322,15 +322,16 @@ export interface TableRules {
   };
   /** What the players' district handout shows. */
   handout: {
-    /** One line per district for the players. Never hint at the quality a district prefers. */
+    /**
+     * One line per district for the players. Never hint at the quality a district prefers, and
+     * leave which outlet sells there for the players to find out (DM, 14 Dec 2026).
+     */
     taglines: Record<string, string>;
     /** Pies a week, one row each in the bake grid. */
     bakeRows: number[];
     /** The bake grid and wages assume this many suppliers and working days a week. */
     suppliers: number;
     workingDaysPerWeek: number;
-    /** An outlet whose channel fit is at least `good` sells well; below `poor`, it sells badly. */
-    fit: { good: number; poor: number };
   };
 }
 

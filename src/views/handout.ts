@@ -10,8 +10,6 @@ import { DUES_TIERS, type ChannelType } from "../engine/plan";
 import { duesQuote, pushDc, tableRules } from "../engine/table";
 import type { TablePips, WorldDefinition } from "../engine/types";
 
-export type Fit = "good" | "poor" | null;
-
 export interface HandoutDistrict {
   id: string;
   name: string;
@@ -20,7 +18,7 @@ export interface HandoutDistrict {
   usualPriceCp: number;
   deliveredPriceCp: number;
   setupCp: number;
-  outlets: { type: ChannelType; monthlyCp: number; fit: Fit }[];
+  outlets: { type: ChannelType; monthlyCp: number }[];
   /** Paid in full, for one outlet, a month. */
   lawDuesCp: number;
   gangDuesCp: number;
@@ -61,10 +59,7 @@ export function buildDistrictHandout(world: WorldDefinition): DistrictHandout {
         usualPriceCp: n.demand.referencePriceCp,
         deliveredPriceCp: Math.round(n.demand.referencePriceCp * delivery.pricePremium),
         setupCp: rules.setupCpPerOutlet[n.id] ?? 0,
-        outlets: outletTypes.map((t) => {
-          const fit = n.channelFit[t];
-          return { type: t, monthlyCp: outletWeeklyCostCp(world, n, t) * weeksPerMonth, fit: fit >= h.fit.good ? "good" : fit < h.fit.poor ? "poor" : null };
-        }),
+        outlets: outletTypes.map((t) => ({ type: t, monthlyCp: outletWeeklyCostCp(world, n, t) * weeksPerMonth })),
         lawDuesCp: duesQuote(world, plan, "law", "full").monthlyCp,
         gangDuesCp: duesQuote(world, plan, "gangs", "full").monthlyCp,
         pushDc: pushDc(world, n.id),
@@ -129,9 +124,7 @@ function pips(n: number): string {
 function card(d: HandoutDistrict, labels: Record<string, string>): string {
   const outlets = d.outlets
     .map(
-      (o) => `<li class="outlet ${o.fit ?? ""}"><span class="o-name">${esc(labels[o.type] ?? o.type)}</span><span class="o-fee">${gp(o.monthlyCp)} a month</span>${
-        o.fit === "good" ? '<span class="o-fit">★ sells well</span>' : o.fit === "poor" ? '<span class="o-fit">✗ sells badly</span>' : ""
-      }</li>`,
+      (o) => `<li class="outlet"><span class="o-name">${esc(labels[o.type] ?? o.type)}</span><span class="o-fee">${gp(o.monthlyCp)} a month</span></li>`,
     )
     .join("");
   return `<article class="card">
@@ -156,11 +149,11 @@ const FONTS = '<link rel="preconnect" href="https://fonts.googleapis.com"><link 
 
 const CSS = `/* VOICE occasion, a printed handout passed round a game table
    IDEA a trade broadsheet of the city's districts, one tile per district like a board game's map key
-   PICTURE the eight district tiles: pips, usual price and outlet chips that show fit at a glance
-   COLOUR white paper, warm black ink, pie-crust amber for pips, green for sells well, brick red for sells badly
+   PICTURE the eight district tiles: pips, usual price and what each outlet costs
+   COLOUR white paper, warm black ink, pie-crust amber for pips
    TYPE Grenze Gotisch for names + Alegreya Sans for everything else
    LAYOUT sheet one: masthead with the key, then a 2×4 grid of tiles (one column on phones); sheet two: rules in two columns */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16130f);--ink:light-dark(#1f1a15,#f1ebe2);--muted:light-dark(#62584e,#b3a89a);--rule:light-dark(#ddd4c8,#3d352d);--soft:light-dark(#f7f1e8,#211c17);--crust:light-dark(#b8661c,#e39a4f);--good:light-dark(#2d6a3c,#7cc98f);--poor:light-dark(#a3291f,#f08a7f)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16130f);--ink:light-dark(#1f1a15,#f1ebe2);--muted:light-dark(#62584e,#b3a89a);--rule:light-dark(#ddd4c8,#3d352d);--soft:light-dark(#f7f1e8,#211c17);--crust:light-dark(#b8661c,#e39a4f)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -197,11 +190,6 @@ p{margin:0}
 .outlet{border:1px solid var(--rule);border-radius:4px;padding:6px 8px;display:flex;flex-direction:column;line-height:1.25;font-size:14px}
 .o-name{font-weight:700}
 .o-fee{color:var(--muted);white-space:nowrap}
-.o-fit{font-weight:700;font-size:13px;margin-top:2px}
-.outlet.good{border:2px solid var(--good)}
-.outlet.good .o-fit{color:var(--good)}
-.outlet.poor{border:2px dashed var(--poor)}
-.outlet.poor .o-fit{color:var(--poor)}
 .money{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0;font-size:14px}
 .money dt{color:var(--muted);line-height:1.2}
 .money dd{margin:0;font-weight:800;font-size:17px;white-space:nowrap}
@@ -233,7 +221,7 @@ li+li{margin-top:4px}
 @media(max-width:480px){.stats{grid-template-columns:repeat(2,max-content);justify-content:start;gap:6px 24px}.money{grid-template-columns:repeat(2,minmax(0,1fr))}.key{grid-template-columns:minmax(0,1fr)}.outlets{grid-template-columns:minmax(0,1fr)}.outlet{flex-direction:row;flex-wrap:wrap;gap:0 10px}}
 @page{margin:10mm}
 @media print{
-:root{color-scheme:light;--bg:#fff;--ink:#1f1a15;--muted:#5a5047;--rule:#cfc5b8;--crust:#b8661c;--good:#2d6a3c;--poor:#a3291f}
+:root{color-scheme:light;--bg:#fff;--ink:#1f1a15;--muted:#5a5047;--rule:#cfc5b8;--crust:#b8661c}
 body{font-size:9pt;line-height:1.3}
 .sheet{max-width:none;padding:0}
 .sheet+.sheet{border-top:0;break-before:page}
@@ -243,9 +231,9 @@ h2{font-size:12pt;margin-bottom:4pt}
 .mast{gap:4pt 18pt;padding-bottom:8pt;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr)}
 .mast .sub{font-size:9.5pt;margin-top:3pt}
 .key{font-size:8.5pt;gap:1pt 12pt}
-.cards{gap:7pt;margin-top:9pt}
-.card{padding:7pt 9pt 6pt;gap:5pt;border-width:1pt}
-.card h3{font-size:17pt}
+.cards{gap:8pt;margin-top:10pt}
+.card{padding:8pt 10pt 7pt;gap:6pt;border-width:1pt}
+.card h3{font-size:18pt}
 .tag{font-size:8.5pt;margin-top:2pt}
 .price{font-size:7.5pt}
 .price b{font-size:14pt}
@@ -254,11 +242,9 @@ h2{font-size:12pt;margin-bottom:4pt}
 .pips i{width:8pt;height:8pt;border-width:1pt}
 .pips{gap:2.5pt}
 .outlets{gap:4pt}
-.outlet{padding:3pt 5pt;font-size:8pt}
-.o-fit{font-size:7.5pt;margin-top:0}
-.outlet.good,.outlet.poor{border-width:1.5pt}
+.outlet{padding:4pt 6pt;font-size:8.5pt}
 .money{font-size:7.5pt;gap:4pt}
-.money dd{font-size:10pt}
+.money dd{font-size:11pt}
 .taste{font-size:10pt;margin-top:8pt}
 .cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:14pt 22pt;margin-top:0;font-size:10pt}
 .cols h2{font-size:14pt}
@@ -296,7 +282,7 @@ export function renderDistrictHandout(h: DistrictHandout, opts: HandoutRenderOpt
   const p = h.push;
 
   const head = `<title>Arentoria districts</title>
-<meta name="claude:search" content="A printable two-page player handout for a tabletop campaign's pie business: one tile per city district with crowd, rivals, danger and law pips, usual pie price, outlet fees and fit, plus a bake-cost grid, wages, monthly dues tiers with d20 trouble odds and sales-push rules. Reads like a board game's district reference card.">
+<meta name="claude:search" content="A printable two-page player handout for a tabletop campaign's pie business: one tile per city district with crowd, rivals, danger and law pips, usual pie price and outlet fees, plus a bake-cost grid, wages, monthly dues tiers with d20 trouble odds and sales-push rules. Reads like a board game's district reference card.">
 <meta name="claude:viewport-fit-sides" content="cover">
 ${FONTS}
 <style>${CSS}</style>`;

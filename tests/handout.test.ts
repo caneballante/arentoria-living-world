@@ -63,14 +63,16 @@ describe("the district handout", () => {
     expect(row.monthlyCp.map((c) => Math.round(c / 100))).toEqual([24, 39, 61, 107, 191]);
   });
 
-  it("never shows a district's taste or its hidden description", () => {
+  it("never shows a district's taste, which outlet sells there, or its hidden description", () => {
     const html = renderDistrictHandout(handout, { standalone: true });
     for (const d of handout.districts) {
       expect(Object.keys(d).sort()).toEqual(["deliveredPriceCp", "gangDuesCp", "id", "lawDuesCp", "name", "outlets", "pips", "pushDc", "setupCp", "tagline", "usualPriceCp"]);
-      expect(d.tagline).not.toMatch(/quality|premium|fine|exquisite|scrap|gristle/i);
+      for (const o of d.outlets) expect(Object.keys(o).sort()).toEqual(["monthlyCp", "type"]);
+      expect(d.tagline).not.toMatch(/quality|premium|fine|exquisite|scrap|gristle|deliver|cart|stall/i);
       expect(html).toContain(d.tagline);
       expect(html).not.toContain(world.neighborhoods[d.id]!.description);
     }
+    expect(html).not.toMatch(/sells (well|badly)/);
   });
 
   it("prints the cards and the rules, and a Print button only when asked", () => {
